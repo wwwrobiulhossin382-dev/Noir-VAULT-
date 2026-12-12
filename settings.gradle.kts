@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Local Vault"
+rootProject.name = "NOIR VAULT"
 
 include(":app")

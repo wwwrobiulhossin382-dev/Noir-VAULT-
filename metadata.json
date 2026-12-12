@@ -1,6 +1,6 @@
 {
-  "name": "Local Vault",
-  "description": "Offline AES-256 encrypted personal password vault",
+  "name": "NOIR VAULT",
+  "description": "Offline AES-256-GCM personal password vault with liquid glass security",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

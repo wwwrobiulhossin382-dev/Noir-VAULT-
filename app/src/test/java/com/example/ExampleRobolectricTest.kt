@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,9 +14,23 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
   @Test
-  fun `read string from context`() {
+  fun `app name matches NOIR VAULT`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("My Application", appName)
+    assertEquals("NOIR VAULT", appName)
+  }
+
+  @Test
+  fun `bundled offline PWA assets exist in apk assets`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val indexHtml = context.assets.open("index.html").bufferedReader().use { it.readText() }
+    val swJs = context.assets.open("sw.js").bufferedReader().use { it.readText() }
+    val manifestJson = context.assets.open("manifest.json").bufferedReader().use { it.readText() }
+
+    assertTrue(indexHtml.contains("NOIR VAULT"))
+    assertTrue(indexHtml.contains("local_vault_encrypted_v1"))
+    assertTrue(indexHtml.contains("INACTIVITY_LOCK_MS = 120000"))
+    assertTrue(swJs.contains("const APP_BUILD = '4';"))
+    assertTrue(manifestJson.contains("\"name\": \"NOIR VAULT\""))
   }
 }

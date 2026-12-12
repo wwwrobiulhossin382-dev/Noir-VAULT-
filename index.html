@@ -725,7 +725,17 @@
       transition: none !important;
     }
     /* Silent press on character keys: NO visual highlight, NO scale, NO pop */
-    .kbd-key.kbd-char:active { transform: none !important; background: rgba(20, 56, 42, 0.78) !important; }
+    .kbd-key.kbd-char:hover,
+    .kbd-key.kbd-char:focus,
+    .kbd-key.kbd-char:focus-visible,
+    .kbd-key.kbd-char:active {
+      transform: none !important;
+      background: rgba(20, 56, 42, 0.78) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      box-shadow: none !important;
+      opacity: 1 !important;
+      outline: none !important;
+    }
     .kbd-key.kbd-fn {
       flex: 1.35; font-size: 13px; font-weight: 700;
       background: rgba(11, 35, 26, 0.92); color: var(--gold-bright);
@@ -857,7 +867,7 @@
          1. CONSTANTS, PERFORMANCE TIERS & RUNTIME STATE
          ========================================================= */
       const APP_VERSION = '2.0.0';
-      const APP_BUILD = '2';
+      const APP_BUILD = '4';
       const STORAGE_KEY = 'local_vault_encrypted_v1';
       const V1_SAFETY_BACKUP_KEY = 'local_vault_encrypted_v1_v1_backup';
       const UI_PREFS_KEY = 'noir_vault_ui_prefs_v2';
@@ -875,6 +885,7 @@
       const SALT_BYTES = 16;
       const IV_BYTES = 12;
       const CLIPBOARD_CLEAR_SECONDS = 20;
+      const INACTIVITY_LOCK_MS = 120000;
       const BACKUP_REMINDER_CHANGES = 10;
       const LOCKOUT_DELAYS_SEC = [5, 15, 60];
       const MIN_MASTER_LENGTH = 12;
@@ -897,11 +908,15 @@
           window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const mem = Number(navigator.deviceMemory || 0);
         const cores = Number(navigator.hardwareConcurrency || 0);
-        const canShare = typeof navigator.share === 'function';
-        const canBiometric = typeof window.PublicKeyCredential !== 'undefined' &&
+        const hasAndroidBridge = Boolean(window.AndroidBridge);
+        const canShare = typeof navigator.share === 'function' ||
+          Boolean(hasAndroidBridge && typeof window.AndroidBridge.shareOrSaveFile === 'function');
+        const canNativeBio = Boolean(hasAndroidBridge && typeof window.AndroidBridge.canBiometric === 'function' && window.AndroidBridge.canBiometric());
+        const canWebAuthnBio = typeof window.PublicKeyCredential !== 'undefined' &&
           typeof navigator.credentials !== 'undefined' &&
           typeof navigator.credentials.create === 'function' &&
           window.isSecureContext === true;
+        const canBiometric = canNativeBio || canWebAuthnBio;
         const canSw = 'serviceWorker' in navigator;
 
         let autoTier = 1;
@@ -918,7 +933,9 @@
           reducedMotion: reducedMotion,
           mem: mem,
           cores: cores,
+          hasAndroidBridge: hasAndroidBridge,
           canShare: canShare,
+          canNativeBio: canNativeBio,
           canBiometric: canBiometric,
           canSw: canSw,
           autoTier: autoTier
@@ -1005,6 +1022,9 @@
         storagePersisted: null,
         swStatus: 'Checking...',
         lockDelayTimer: null,
+        backgroundedAt: 0,
+        lastActivityAt: Date.now(),
+        inactivityTimer: null,
         suppressAutoLock: false,
         lockoutInterval: null,
         clipboardTimer: null,
@@ -1539,6 +1559,9 @@
           window.localStorage.removeItem(V1_SAFETY_BACKUP_KEY);
           window.localStorage.removeItem(BIOMETRIC_META_KEY);
         } catch (_err) {}
+        if (window.AndroidBridge && typeof window.AndroidBridge.clearBiometric === 'function') {
+          try { window.AndroidBridge.clearBiometric(); } catch (_e) {}
+        }
         clearBiometricIdb().catch(function () {});
       }
 
@@ -1552,11 +1575,18 @@
       async function shareOrDownloadFile(filename, mimeType, contentData, shareTitle) {
         runtime.suppressAutoLock = true;
         try {
-          const blob = new Blob([contentData], { type: mimeType });
+          if (window.AndroidBridge && typeof window.AndroidBridge.shareOrSaveFile === 'function') {
+            const bytes = (contentData instanceof Uint8Array)
+              ? contentData
+              : new TextEncoder().encode(String(contentData || ''));
+            const ok = window.AndroidBridge.shareOrSaveFile(filename, mimeType, bytesToBase64(bytes), shareTitle || 'NOIR VAULT');
+            return ok ? 'shared' : 'cancelled';
+          }
           if (window.AndroidBridge && mimeType === 'application/json' && typeof window.AndroidBridge.exportJson === 'function') {
             window.AndroidBridge.exportJson(filename, typeof contentData === 'string' ? contentData : '');
             return 'bridge';
           }
+          const blob = new Blob([contentData], { type: mimeType });
           if (typeof File === 'function' && navigator.share && typeof navigator.canShare === 'function') {
             try {
               const file = new File([blob], filename, { type: mimeType });
@@ -1652,7 +1682,7 @@
       }
 
       /* =========================================================
-         5. BIOMETRIC MODULE (WebAuthn PRF + IndexedDB Fallback)
+         5. BIOMETRIC MODULE (Android Keystore + WebAuthn PRF + IDB)
          ========================================================= */
       function getBiometricMeta() {
         try {
@@ -1663,6 +1693,48 @@
         } catch (_e) {
           return null;
         }
+      }
+
+      function hasNativeAndroidBiometric() {
+        return Boolean(
+          window.AndroidBridge &&
+          typeof window.AndroidBridge.canBiometric === 'function' &&
+          window.AndroidBridge.canBiometric() &&
+          typeof window.AndroidBridge.enrollBiometric === 'function' &&
+          typeof window.AndroidBridge.authenticateBiometric === 'function'
+        );
+      }
+
+      const pendingAndroidBioResolvers = new Map();
+      window.__vaultBioCallback = function (reqId, ok, keyB64, errMsg) {
+        const entry = pendingAndroidBioResolvers.get(reqId);
+        if (!entry) return;
+        pendingAndroidBioResolvers.delete(reqId);
+        clearTimeout(entry.timer);
+        if (ok) entry.resolve(keyB64 || '');
+        else entry.reject(new Error(errMsg || 'BIOMETRIC_FAILED'));
+      };
+
+      function callAndroidBiometric(action, payloadStr) {
+        return new Promise(function (resolve, reject) {
+          const reqId = generateUuid();
+          const timer = setTimeout(function () {
+            pendingAndroidBioResolvers.delete(reqId);
+            reject(new Error('BIOMETRIC_TIMEOUT'));
+          }, 65000);
+          pendingAndroidBioResolvers.set(reqId, { resolve: resolve, reject: reject, timer: timer });
+          try {
+            if (action === 'enroll') {
+              window.AndroidBridge.enrollBiometric(reqId, payloadStr);
+            } else {
+              window.AndroidBridge.authenticateBiometric(reqId, Boolean(payloadStr));
+            }
+          } catch (err) {
+            clearTimeout(timer);
+            pendingAndroidBioResolvers.delete(reqId);
+            reject(err);
+          }
+        });
       }
 
       function openBiometricIdb() {
@@ -1735,9 +1807,31 @@
         const envelope = loadStoredEnvelope();
         if (!envelope) throw new Error('NO_VAULT');
 
-        // Verify password and obtain a temporary extractable key solely to wrap into biometric storage
+        // Verify password and obtain a temporary extractable key solely to wrap into biometric hardware storage
         const tempExtractableKey = await deriveAesKey(masterPassword, base64ToBytes(envelope.salt), envelope.kdf.iterations, true);
         await decryptPayload(tempExtractableKey, envelope.iv, envelope.ciphertext);
+
+        if (hasNativeAndroidBiometric()) {
+          runtime.suppressAutoLock = true;
+          const rawBuf = await window.crypto.subtle.exportKey('raw', tempExtractableKey);
+          const rawBytes = new Uint8Array(rawBuf);
+          try {
+            await callAndroidBiometric('enroll', bytesToBase64(rawBytes));
+            const meta = {
+              mode: 'android-keystore',
+              credIdB64: 'android-keystore',
+              wrappedKeyB64: 'keystore-sealed',
+              saltB64: envelope.salt,
+              iterations: envelope.kdf.iterations,
+              createdAt: Date.now()
+            };
+            window.localStorage.setItem(BIOMETRIC_META_KEY, JSON.stringify(meta));
+            return 'android-keystore';
+          } finally {
+            rawBytes.fill(0);
+            setTimeout(function () { runtime.suppressAutoLock = false; }, 500);
+          }
+        }
 
         const prfSalt = randomBytes(32);
         const userId = randomBytes(16);
@@ -1788,7 +1882,6 @@
           }
 
           if (!wrapKey) {
-            // Fallback: non-extractable AES-GCM device key in IndexedDB
             wrapKey = await window.crypto.subtle.generateKey(
               { name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']
             );
@@ -1823,12 +1916,36 @@
           await decryptPayload(checkKey, envelope.iv, envelope.ciphertext);
         }
         window.localStorage.removeItem(BIOMETRIC_META_KEY);
+        if (window.AndroidBridge && typeof window.AndroidBridge.clearBiometric === 'function') {
+          try { window.AndroidBridge.clearBiometric(); } catch (_e) {}
+        }
         await clearBiometricIdb();
       }
 
       async function unlockVaultWithBiometric() {
         const meta = getBiometricMeta();
         if (!meta) throw new Error('NO_BIOMETRIC');
+
+        if (meta.mode === 'android-keystore') {
+          if (!hasNativeAndroidBiometric()) throw new Error('BIOMETRIC_UNSUPPORTED');
+          runtime.suppressAutoLock = true;
+          try {
+            const keyB64 = await callAndroidBiometric('authenticate', true);
+            const rawBytes = base64ToBytes(keyB64);
+            try {
+              const unwrappedKey = await window.crypto.subtle.importKey(
+                'raw', rawBytes, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+              );
+              runtime.lastBioVerifiedAt = Date.now();
+              return unwrappedKey;
+            } finally {
+              rawBytes.fill(0);
+            }
+          } finally {
+            setTimeout(function () { runtime.suppressAutoLock = false; }, 500);
+          }
+        }
+
         const credIdBytes = base64ToBytes(meta.credIdB64);
         const pubKeyOpts = {
           challenge: randomBytes(32),
@@ -1878,6 +1995,21 @@
         const meta = getBiometricMeta();
         if (!meta) return false;
         if (!forcePrompt && Date.now() - runtime.lastBioVerifiedAt < 10000) return true;
+
+        if (meta.mode === 'android-keystore') {
+          if (!hasNativeAndroidBiometric()) return false;
+          runtime.suppressAutoLock = true;
+          try {
+            await callAndroidBiometric('authenticate', false);
+            runtime.lastBioVerifiedAt = Date.now();
+            return true;
+          } catch (_err) {
+            return false;
+          } finally {
+            setTimeout(function () { runtime.suppressAutoLock = false; }, 500);
+          }
+        }
+
         const pubKeyOpts = {
           challenge: randomBytes(32),
           allowCredentials: [{ type: 'public-key', id: base64ToBytes(meta.credIdB64) }],
@@ -2020,7 +2152,7 @@
           // Entry Header Bar
           cmds.push('0.93 0.96 0.94 rg 38 ' + (y - 22) + ' 536 24 re f');
           cmds.push('0.831 0.686 0.216 RG 1 w 38 ' + (y - 22) + ' 536 24 re S');
-          cmds.push('0.024 0.141 0.098 rg BT /F2 11.5 Tf 46 ' + (y - 14) + ' Td (' + escapePdfText((idx + 1) + '. ' + entry.title) + ') Tj ET');
+          cmds.push('0.024 0.141 0.098 rg BT /F2 11.5 Tf 46 ' + (y - 14) + ' Td (' + escapePdfText(fieldSelection.title ? ((idx + 1) + '. ' + entry.title) : ('Entry #' + (idx + 1))) + ') Tj ET');
           y -= 34;
 
           for (let r = 0; r < rows.length; r++) {
@@ -2705,6 +2837,7 @@
 
       function lockVault(noticeMsg) {
         if (runtime.lockDelayTimer) { clearTimeout(runtime.lockDelayTimer); runtime.lockDelayTimer = null; }
+        runtime.backgroundedAt = 0;
         runtime.locked = true;
         runtime.demoMode = false;
         runtime.key = null;
@@ -2716,6 +2849,11 @@
         renderApp(noticeMsg || null);
       }
 
+      function recordUserActivity() {
+        runtime.lastActivityAt = Date.now();
+      }
+      window.__vaultRecordActivity = recordUserActivity;
+
       function scheduleLockOnLeave(reason) {
         if (runtime.locked || runtime.suppressAutoLock || runtime.demoMode) return;
         const delaySec = Number(getActiveSettings().lockDelaySec) || 0;
@@ -2723,12 +2861,30 @@
           lockVault(reason);
           return;
         }
+        if (!runtime.backgroundedAt) runtime.backgroundedAt = Date.now();
         if (runtime.lockDelayTimer) clearTimeout(runtime.lockDelayTimer);
         runtime.lockDelayTimer = setTimeout(function () {
           if (!runtime.locked && !runtime.suppressAutoLock && !runtime.demoMode) {
             lockVault(reason);
           }
         }, delaySec * 1000);
+      }
+
+      function checkWallClockLeaveLock(reason) {
+        if (runtime.lockDelayTimer) {
+          clearTimeout(runtime.lockDelayTimer);
+          runtime.lockDelayTimer = null;
+        }
+        const leftAt = runtime.backgroundedAt;
+        runtime.backgroundedAt = 0;
+        if (leftAt > 0 && !runtime.locked && !runtime.suppressAutoLock && !runtime.demoMode) {
+          const delayMs = (Number(getActiveSettings().lockDelaySec) || 0) * 1000;
+          if ((Date.now() - leftAt) >= delayMs) {
+            lockVault(reason || 'Vault locked after screen/app leave.');
+            return true;
+          }
+        }
+        return false;
       }
 
       function tryDeferredBiometricOnFocus() {
@@ -2744,26 +2900,50 @@
       }
 
       function setupLifecycleListeners() {
+        ['pointerdown', 'touchstart', 'keydown', 'input'].forEach(function (evtName) {
+          document.addEventListener(evtName, recordUserActivity, { passive: true });
+        });
+
+        if (runtime.inactivityTimer) clearInterval(runtime.inactivityTimer);
+        runtime.inactivityTimer = setInterval(function () {
+          if (runtime.locked || runtime.suppressAutoLock || runtime.demoMode) return;
+          if ((Date.now() - runtime.lastActivityAt) >= INACTIVITY_LOCK_MS) {
+            lockVault('Vault auto-locked after 2 minutes of inactivity.');
+          }
+        }, 5000);
+
         document.addEventListener('visibilitychange', function () {
           document.body.classList.toggle('tab-hidden', document.hidden);
           if (document.hidden) {
             scheduleLockOnLeave('Vault locked when backgrounded.');
           } else {
-            if (runtime.lockDelayTimer) {
-              clearTimeout(runtime.lockDelayTimer);
-              runtime.lockDelayTimer = null;
-            }
+            if (checkWallClockLeaveLock('Vault locked after tab/screen leave.')) return;
+            recordUserActivity();
             tryDeferredBiometricOnFocus();
           }
         });
 
-        window.addEventListener('focus', tryDeferredBiometricOnFocus);
+        window.addEventListener('focus', function () {
+          if (checkWallClockLeaveLock('Vault locked after screen/app leave.')) return;
+          recordUserActivity();
+          tryDeferredBiometricOnFocus();
+        });
 
         window.addEventListener('pagehide', function () {
           scheduleLockOnLeave('Vault locked on screen/app change.');
         });
 
+        window.__vaultNativeBackground = function () {
+          scheduleLockOnLeave('Vault locked when app left.');
+        };
+        window.__vaultNativeForeground = function () {
+          if (checkWallClockLeaveLock('Vault locked after leaving NOIR VAULT.')) return;
+          recordUserActivity();
+          tryDeferredBiometricOnFocus();
+        };
+
         window.addEventListener('scroll', function () {
+          recordUserActivity();
           const y = window.scrollY || document.documentElement.scrollTop || 0;
           const topbar = document.getElementById('topbar');
           if (topbar) topbar.classList.toggle('compact', y > 18);
@@ -2817,13 +2997,26 @@
         try { window.history.pushState({ noirStep: tag, ts: Date.now() }, ''); } catch (_e) {}
       }
 
+      function remaskVisiblePasswords() {
+        const revealedInputs = document.querySelectorAll('input[id$="master"], input[id^="entry-password"], input[id^="entry-bank-"]');
+        for (let i = 0; i < revealedInputs.length; i++) {
+          if (revealedInputs[i].type === 'text') revealedInputs[i].type = 'password';
+        }
+      }
+
       function handleBackNavigation() {
-        if (hideSecureKeyboard()) return true;
+        const dirtyOverlay = document.getElementById('dirty-guard-overlay');
+        if (dirtyOverlay && dirtyOverlay.parentNode) {
+          dirtyOverlay.parentNode.removeChild(dirtyOverlay);
+          return true;
+        }
+        if (hideSecureKeyboard(false)) return true;
         if (runtime.modalOpen) {
           if (typeof runtime.dirtyFormGuard === 'function') {
             runtime.dirtyFormGuard();
             return true;
           }
+          remaskVisiblePasswords();
           closeModal();
           return true;
         }
@@ -2834,6 +3027,7 @@
           return true;
         }
         if (!runtime.locked && runtime.activeTab !== 'vault') {
+          remaskVisiblePasswords();
           runtime.activeTab = 'vault';
           renderUnlockedContent();
           return true;
@@ -3850,6 +4044,7 @@
         }
       }
 
+      let openSwipeCardEl = null;
       function attachSwipeHandlers(cardEl, onActionStateChange) {
         let startX = 0;
         let startY = 0;
@@ -3859,6 +4054,10 @@
 
         cardEl.addEventListener('touchstart', function (e) {
           if (e.touches.length !== 1 || runtime.multiSelectMode) return;
+          if (openSwipeCardEl && openSwipeCardEl !== cardEl) {
+            openSwipeCardEl.style.transform = 'translateX(0px)';
+            openSwipeCardEl = null;
+          }
           startX = e.touches[0].clientX;
           startY = e.touches[0].clientY;
           dragging = false;
@@ -3881,6 +4080,7 @@
           if (!dragging) return;
           const opened = currentX < -72;
           cardEl.style.transform = opened ? ('translateX(' + maxOpen + 'px)') : 'translateX(0px)';
+          openSwipeCardEl = opened ? cardEl : null;
           if (onActionStateChange) onActionStateChange(opened);
         }, { passive: true });
       }
@@ -4306,7 +4506,9 @@
                   className: 'ios-row-sub',
                   textContent: !CAPABILITIES.canBiometric
                     ? 'Unsupported on this browser/context'
-                    : (bioMeta ? ('Enabled (' + (bioMeta.mode === 'prf' ? 'Hardware PRF' : 'Device Key — weaker than PRF') + ')') : 'Off')
+                    : (bioMeta
+                      ? ('Enabled (' + (bioMeta.mode === 'android-keystore' ? 'Android Hardware Keystore' : (bioMeta.mode === 'prf' ? 'Hardware PRF' : 'Device Key — weaker than PRF')) + ')')
+                      : 'Off')
                 })
               ])
             ]),
@@ -5086,7 +5288,7 @@
                 }
                 closeModal(true);
                 renderUnlockedContent();
-                showToast(mode === 'prf' ? 'Biometric enabled (PRF)' : 'Biometric enabled (Device Key fallback)', 2800);
+                showToast(mode === 'android-keystore' ? 'Biometric enabled (Android Keystore)' : (mode === 'prf' ? 'Biometric enabled (PRF)' : 'Biometric enabled (Device Key fallback)'), 2800);
               }
             } catch (_err) {
               pwdField.input.value = '';
@@ -5103,7 +5305,9 @@
             style: 'margin:0;font-size:13px;color:var(--text-muted);',
             textContent: isOn
               ? 'Confirm your master password to turn off biometric unlock.'
-              : 'Enter your master password once. Your device will use Hardware PRF, or a Device Key fallback (weaker protection than Hardware PRF) if PRF is unsupported.'
+              : (hasNativeAndroidBiometric()
+                ? 'Enter your master password once. Your device will seal the unlock key in the Android Hardware Keystore behind your fingerprint or face.'
+                : 'Enter your master password once. Your device will use Hardware PRF, or a Device Key fallback (weaker protection than Hardware PRF) if PRF is unsupported.')
           }),
           el('div', { className: 'field' }, [el('label', { className: 'field-label', textContent: 'Master Password' }), pwdField.row]),
           errorBox
@@ -5160,6 +5364,9 @@
               const hadBio = Boolean(getBiometricMeta());
               if (hadBio) {
                 window.localStorage.removeItem(BIOMETRIC_META_KEY);
+                if (window.AndroidBridge && typeof window.AndroidBridge.clearBiometric === 'function') {
+                  try { window.AndroidBridge.clearBiometric(); } catch (_e) {}
+                }
                 await clearBiometricIdb();
               }
 
@@ -5304,7 +5511,39 @@
         ]);
       }
 
+      const pendingImportBridgeResolvers = new Map();
+      window.__vaultImportFileCallback = function (reqId, ok, rawText, errMsg) {
+        const cb = pendingImportBridgeResolvers.get(reqId);
+        if (!cb) return;
+        pendingImportBridgeResolvers.delete(reqId);
+        setTimeout(function () { runtime.suppressAutoLock = false; }, 500);
+        if (!ok) {
+          if (errMsg && errMsg !== 'CANCELLED') showToast('Failed to read backup file', 2500);
+          return;
+        }
+        try {
+          const clean = String(rawText || '').replace(/^\uFEFF/, '').trim();
+          const parsed = JSON.parse(clean);
+          validateEnvelope(parsed);
+          openImportPasswordModal(parsed, cb.isLockedRestore);
+        } catch (_err) {
+          showToast('Invalid or corrupt backup file format', 3200);
+        }
+      };
+
       function startImportFlow(isLockedRestore) {
+        if (window.AndroidBridge && typeof window.AndroidBridge.pickBackupFile === 'function') {
+          const reqId = generateUuid();
+          runtime.suppressAutoLock = true;
+          pendingImportBridgeResolvers.set(reqId, { isLockedRestore: isLockedRestore });
+          try {
+            window.AndroidBridge.pickBackupFile(reqId);
+            return;
+          } catch (_e) {
+            pendingImportBridgeResolvers.delete(reqId);
+            runtime.suppressAutoLock = false;
+          }
+        }
         const fileInput = document.getElementById('import-file-input');
         fileInput.value = '';
         runtime.suppressAutoLock = true;
@@ -5316,7 +5555,8 @@
           const reader = new FileReader();
           reader.onload = function () {
             try {
-              const parsed = JSON.parse(String(reader.result || ''));
+              const clean = String(reader.result || '').replace(/^\uFEFF/, '').trim();
+              const parsed = JSON.parse(clean);
               validateEnvelope(parsed);
               openImportPasswordModal(parsed, isLockedRestore);
             } catch (_err) {
@@ -5590,7 +5830,20 @@
         renderUnlockedContent();
       }
 
+      function importLegacyAndroidVaultIfNeeded() {
+        try {
+          if (hasStoredVault()) return;
+          if (!window.AndroidBridge || typeof window.AndroidBridge.getLegacyVaultEnvelope !== 'function') return;
+          const legacyRaw = window.AndroidBridge.getLegacyVaultEnvelope();
+          if (!legacyRaw) return;
+          const parsed = JSON.parse(legacyRaw);
+          validateEnvelope(parsed);
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+        } catch (_e) {}
+      }
+
       function init() {
+        importLegacyAndroidVaultIfNeeded();
         setupLifecycleListeners();
         setupBackHandler();
         setupGlobalTooltips();

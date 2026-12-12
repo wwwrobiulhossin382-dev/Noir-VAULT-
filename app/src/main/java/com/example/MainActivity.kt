@@ -1,477 +1,691 @@
 package com.example
 
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.Message
+import android.os.PersistableBundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.ChangeMasterPasswordDialog
-import com.example.ui.CorruptVaultScreen
-import com.example.ui.DoubleWipeDialog
-import com.example.ui.EntryDetailDialog
-import com.example.ui.EntryFormDialog
-import com.example.ui.ImportBackupDialogs
-import com.example.ui.SetupVaultScreen
-import com.example.ui.UnlockVaultScreen
-import com.example.ui.VaultColors
-import com.example.ui.VaultUnlockedTabContent
-import com.example.ui.theme.MyApplicationTheme
-import com.example.vault.MainTab
-import com.example.vault.VaultEntry
-import com.example.vault.VaultScreen
-import com.example.vault.VaultViewModel
-import kotlinx.coroutines.launch
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.security.KeyStore
+import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : ComponentActivity() {
-  private val viewModel: VaultViewModel by viewModels()
 
+  private var webView: WebView? = null
+  private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+  private var pendingBridgeImportReqId: String? = null
+  private var oauthDialog: Dialog? = null
+  private var fallbackReloaded = false
+
+  private val openBackupLauncher = registerForActivityResult(
+    ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    val bridgeReqId = pendingBridgeImportReqId
+    pendingBridgeImportReqId = null
+    if (bridgeReqId != null) {
+      if (uri == null) {
+        dispatchImportFileResult(bridgeReqId, false, "", "CANCELLED")
+      } else {
+        try {
+          val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+          if (raw != null) {
+            dispatchImportFileResult(bridgeReqId, true, raw, "")
+          } else {
+            dispatchImportFileResult(bridgeReqId, false, "", "EMPTY_FILE")
+          }
+        } catch (_: Throwable) {
+          dispatchImportFileResult(bridgeReqId, false, "", "READ_FAILED")
+        }
+      }
+      return@registerForActivityResult
+    }
+
+    val cb = pendingFileCallback
+    pendingFileCallback = null
+    if (cb != null) {
+      cb.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+    }
+  }
+
+  private val backCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val view = webView
+      if (view == null) {
+        finish()
+        return
+      }
+      view.evaluateJavascript("(window.__vaultHandleBack && window.__vaultHandleBack()) ? 'true' : 'false';") { result ->
+        if (result == "\"true\"") {
+          // Handled inside NOIR VAULT (keyboard, dirty guard, modal, or navigation)
+        } else {
+          isEnabled = false
+          finish()
+        }
+      }
+    }
+  }
+
+  @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // Hide Recents task preview on Android 13+ without using FLAG_SECURE (which blacks out display capture / emulators)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      setRecentsScreenshotEnabled(false)
+    }
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
     )
+    onBackPressedDispatcher.addCallback(this, backCallback)
+    cleanupExportCache()
+    configureServiceWorkerAssets()
+
     setContent {
-      MyApplicationTheme(darkTheme = true, dynamicColor = false) {
-        VaultRootScreen(viewModel = viewModel)
-      }
-    }
-  }
-}
-
-@Composable
-private fun VaultRootScreen(viewModel: VaultViewModel) {
-  val state by viewModel.uiState.collectAsStateWithLifecycle()
-  val context = LocalContext.current
-  val lifecycleOwner = LocalLifecycleOwner.current
-  val scope = rememberCoroutineScope()
-
-  var selectedEntry by remember { mutableStateOf<VaultEntry?>(null) }
-  var editingEntry by remember { mutableStateOf<VaultEntry?>(null) }
-  var showNewEntryForm by remember { mutableStateOf(false) }
-  var showChangeMaster by remember { mutableStateOf(false) }
-  var showWipeDialog by remember { mutableStateOf(false) }
-  var pendingImportLockedRestore by remember { mutableStateOf(false) }
-  var pendingExportJson by remember { mutableStateOf<String?>(null) }
-
-  DisposableEffect(lifecycleOwner) {
-    val observer = LifecycleEventObserver { _, event ->
-      when (event) {
-        Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
-        Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
-        else -> Unit
-      }
-    }
-    lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-  }
-
-  // Clear modal states whenever vault locks
-  if (state.screen != VaultScreen.UNLOCKED) {
-    selectedEntry = null
-    editingEntry = null
-    showNewEntryForm = false
-    showChangeMaster = false
-  }
-
-  val openDocumentLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.OpenDocument()
-  ) { uri ->
-    if (uri != null) {
-      try {
-        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-        if (raw != null) {
-          viewModel.handleImportedRawJson(raw, pendingImportLockedRestore)
-        } else {
-          viewModel.showToast("Failed to read backup file")
-        }
-      } catch (_: Exception) {
-        viewModel.showToast("Failed to read backup file")
-      }
-    }
-  }
-
-  val createDocumentLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.CreateDocument("application/json")
-  ) { uri ->
-    val content = pendingExportJson
-    pendingExportJson = null
-    if (uri != null && content != null) {
-      try {
-        context.contentResolver.openOutputStream(uri)?.use { out ->
-          out.write(content.toByteArray(Charsets.UTF_8))
-        }
-        viewModel.showToast("Encrypted backup exported", 2600L)
-      } catch (_: Exception) {
-        viewModel.showToast("Could not write backup file")
-      }
-    }
-  }
-
-  val launchImport: (Boolean) -> Unit = { lockedRestore ->
-    pendingImportLockedRestore = lockedRestore
-    openDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-  }
-
-  val launchExport: () -> Unit = {
-    scope.launch {
-      val prepared = viewModel.prepareEncryptedExportJson()
-      if (prepared != null) {
-        pendingExportJson = prepared.second
-        createDocumentLauncher.launch(prepared.first)
-      } else {
-        viewModel.showToast("Could not export encrypted backup")
-      }
-    }
-  }
-
-  BackHandler(enabled = state.screen == VaultScreen.UNLOCKED && state.activeTab != MainTab.VAULT) {
-    viewModel.selectTab(MainTab.VAULT)
-  }
-
-  Scaffold(
-    modifier = Modifier
-      .fillMaxSize()
-      .pointerInput(state.screen) {
-        if (state.screen == VaultScreen.UNLOCKED) {
-          awaitPointerEventScope {
-            while (true) {
-              awaitPointerEvent(PointerEventPass.Initial)
-              viewModel.recordUserActivity()
-            }
-          }
-        }
-      },
-    containerColor = VaultColors.Bg,
-    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    topBar = {
-      VaultTopBar(
-        isUnlocked = state.screen == VaultScreen.UNLOCKED,
-        onManualLock = { viewModel.lockVault("Vault locked manually.") }
-      )
-    },
-    bottomBar = {
-      if (state.screen == VaultScreen.UNLOCKED) {
-        NavigationBar(
-          containerColor = VaultColors.Surface1,
-          windowInsets = WindowInsets.navigationBars
-        ) {
-          MainTab.entries.forEach { tab ->
-            val active = state.activeTab == tab
-            val icon = when (tab) {
-              MainTab.VAULT -> if (active) Icons.Filled.Lock else Icons.Outlined.Lock
-              MainTab.GENERATOR -> if (active) Icons.Filled.Key else Icons.Outlined.Key
-              MainTab.SETTINGS -> if (active) Icons.Filled.Settings else Icons.Outlined.Settings
-            }
-            NavigationBarItem(
-              selected = active,
-              onClick = { viewModel.selectTab(tab) },
-              icon = { Icon(icon, contentDescription = tab.label) },
-              label = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
-              colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = VaultColors.Emerald,
-                selectedTextColor = VaultColors.Emerald,
-                indicatorColor = VaultColors.EmeraldSoft,
-                unselectedIconColor = VaultColors.Muted,
-                unselectedTextColor = VaultColors.Muted
-              ),
-              modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
-            )
-          }
-        }
-      }
-    },
-    floatingActionButton = {
-      if (state.screen == VaultScreen.UNLOCKED && state.activeTab == MainTab.VAULT) {
-        FloatingActionButton(
-          onClick = {
-            viewModel.recordUserActivity()
-            showNewEntryForm = true
-          },
-          containerColor = VaultColors.Emerald,
-          contentColor = VaultColors.OnEmerald,
-          shape = RoundedCornerShape(16.dp),
-          modifier = Modifier.testTag("fab_add_entry")
-        ) {
-          Icon(Icons.Default.Add, contentDescription = "Add new entry")
-        }
-      }
-    }
-  ) { innerPadding ->
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(innerPadding)
-        .let { m ->
-          if (state.screen != VaultScreen.UNLOCKED) m.windowInsetsPadding(WindowInsets.navigationBars) else m
-        }
-    ) {
-      when (state.screen) {
-        VaultScreen.SETUP -> SetupVaultScreen(
-          isBusy = state.isBusy,
-          onCreateVault = { pwd, onErr -> viewModel.createVault(pwd, onErr) },
-          onRestoreBackup = { launchImport(true) }
-        )
-        VaultScreen.UNLOCK -> UnlockVaultScreen(
-          isBusy = state.isBusy,
-          authError = state.authError,
-          noticeMessage = state.noticeMessage,
-          lockoutSecondsRemaining = state.lockoutSecondsRemaining,
-          onUnlock = viewModel::unlockVault,
-          onRestoreBackup = { launchImport(true) },
-          onWipeRequested = { showWipeDialog = true }
-        )
-        VaultScreen.CORRUPT -> CorruptVaultScreen(
-          reason = state.corruptReason ?: "CORRUPT",
-          onRestoreBackup = { launchImport(true) },
-          onWipeRequested = { showWipeDialog = true }
-        )
-        VaultScreen.UNLOCKED -> VaultUnlockedTabContent(
-          state = state,
-          viewModel = viewModel,
-          onSelectEntry = {
-            viewModel.recordUserActivity()
-            selectedEntry = it
-          },
-          onAddEntry = {
-            viewModel.recordUserActivity()
-            showNewEntryForm = true
-          },
-          onExportBackup = launchExport,
-          onImportBackup = { launchImport(false) },
-          onOpenChangeMaster = {
-            viewModel.recordUserActivity()
-            showChangeMaster = true
-          },
-          onOpenWipeDialog = {
-            viewModel.recordUserActivity()
-            showWipeDialog = true
-          }
-        )
-      }
-
-      if (state.toastMessage != null) {
-        Box(
-          modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = 18.dp, start = 16.dp, end = 16.dp)
-            .clip(CircleShape)
-            .background(VaultColors.Surface3)
-            .border(1.dp, VaultColors.Border, CircleShape)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-          Text(
-            text = state.toastMessage!!,
-            color = VaultColors.Text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold
-          )
-        }
-      }
-    }
-  }
-
-  val activeSelected = selectedEntry?.let { sel -> state.entries.firstOrNull { it.id == sel.id } }
-  if (activeSelected != null && editingEntry == null) {
-    val isReused = activeSelected.password.isNotEmpty() && state.reusedPasswords.contains(activeSelected.password)
-    EntryDetailDialog(
-      entry = activeSelected,
-      isReused = isReused,
-      onToggleFavorite = { viewModel.toggleFavorite(activeSelected.id) },
-      onCopy = viewModel::copySecretWithAutoClear,
-      onEdit = {
-        editingEntry = activeSelected
-        selectedEntry = null
-      },
-      onDelete = {
-        viewModel.deleteEntry(activeSelected.id)
-        selectedEntry = null
-      },
-      onDismiss = { selectedEntry = null }
-    )
-  }
-
-  if (showNewEntryForm || editingEntry != null) {
-    EntryFormDialog(
-      existingEntry = editingEntry,
-      viewModel = viewModel,
-      generatorSettings = state.generator,
-      onSave = { entry, isNew ->
-        viewModel.upsertEntry(entry, isNew)
-        showNewEntryForm = false
-        editingEntry = null
-      },
-      onDismiss = {
-        showNewEntryForm = false
-        editingEntry = null
-      }
-    )
-  }
-
-  if (showChangeMaster) {
-    ChangeMasterPasswordDialog(
-      onSubmit = viewModel::changeMasterPassword,
-      onDismiss = { showChangeMaster = false }
-    )
-  }
-
-  if (showWipeDialog) {
-    DoubleWipeDialog(
-      onDismiss = { showWipeDialog = false },
-      onConfirmWipe = {
-        showWipeDialog = false
-        viewModel.wipeAllData()
-      }
-    )
-  }
-
-  ImportBackupDialogs(
-    envelope = state.pendingImportEnvelope,
-    decryptedData = state.pendingImportDecrypted,
-    error = state.pendingImportError,
-    isBusy = state.isBusy,
-    onDecrypt = viewModel::decryptPendingImport,
-    onApply = viewModel::applyImportedEntries,
-    onCancel = viewModel::cancelImport
-  )
-}
-
-@Composable
-private fun VaultTopBar(
-  isUnlocked: Boolean,
-  onManualLock: () -> Unit
-) {
-  Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .background(VaultColors.Bg)
-      .windowInsetsPadding(WindowInsets.statusBars)
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(Color(0xFF03110C))
+          .windowInsetsPadding(WindowInsets.systemBars)
+          .imePadding()
       ) {
-        Box(
-          modifier = Modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(VaultColors.EmeraldSoft)
-            .border(1.dp, Color(0x5910B981), RoundedCornerShape(10.dp)),
-          contentAlignment = Alignment.Center
-        ) {
-          Icon(
-            imageVector = Icons.Default.Shield,
-            contentDescription = "Local Vault",
-            tint = VaultColors.Emerald,
-            modifier = Modifier.size(20.dp)
-          )
+        AndroidView(
+          modifier = Modifier.fillMaxSize(),
+          factory = { ctx -> createNoirWebView(ctx) }
+        )
+      }
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    webView?.evaluateJavascript("window.__vaultNativeForeground && window.__vaultNativeForeground();", null)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    webView?.evaluateJavascript("window.__vaultNativeBackground && window.__vaultNativeBackground();", null)
+  }
+
+  override fun onDestroy() {
+    oauthDialog?.dismiss()
+    oauthDialog = null
+    pendingFileCallback?.onReceiveValue(null)
+    pendingFileCallback = null
+    pendingBridgeImportReqId = null
+    webView?.apply {
+      removeJavascriptInterface("AndroidBridge")
+      destroy()
+    }
+    webView = null
+    cleanupExportCache()
+    super.onDestroy()
+  }
+
+  private fun configureServiceWorkerAssets() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      try {
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+          override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+            return interceptAppAsset(request.url)
+          }
+        })
+      } catch (_: Throwable) {
+      }
+    }
+  }
+
+  @SuppressLint("SetJavaScriptEnabled")
+  private fun createNoirWebView(context: Context): WebView {
+    val wv = WebView(context).apply {
+      setBackgroundColor(AndroidColor.parseColor("#03110C"))
+      layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+      )
+      overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
+      isVerticalScrollBarEnabled = false
+      isHorizontalScrollBarEnabled = false
+
+      settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        databaseEnabled = true
+        allowFileAccess = false
+        allowContentAccess = true
+        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        setSupportMultipleWindows(true)
+        javaScriptCanOpenWindowsAutomatically = true
+        useWideViewPort = true
+        loadWithOverviewMode = true
+        builtInZoomControls = false
+        displayZoomControls = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          safeBrowsingEnabled = true
         }
-        Column {
-          Text("Local Vault", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = VaultColors.Text)
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            Box(
-              modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(VaultColors.Emerald)
-            )
-            Text(
-              "Offline • Encrypted locally",
-              fontSize = 11.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = VaultColors.Emerald
-            )
+      }
+
+      addJavascriptInterface(NoirAndroidBridge(), "AndroidBridge")
+
+      webViewClient = object : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+          return interceptAppAsset(request?.url)
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+          val uri = request?.url ?: return true
+          if (uri.scheme == "https" && uri.host == APP_HOST) {
+            return false
+          }
+          return true
+        }
+
+        override fun onReceivedError(
+          view: WebView?,
+          request: WebResourceRequest?,
+          error: WebResourceError?
+        ) {
+          if (request?.isForMainFrame == true && !fallbackReloaded && view != null) {
+            fallbackReloaded = true
+            try {
+              val html = assets.open("index.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+              view.loadDataWithBaseURL("https://$APP_HOST/", html, "text/html", "utf-8", null)
+            } catch (_: Throwable) {
+            }
           }
         }
       }
 
-      if (isUnlocked) {
-        OutlinedButton(
-          onClick = onManualLock,
-          shape = RoundedCornerShape(10.dp),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-          modifier = Modifier.testTag("manual_lock_button")
-        ) {
-          Icon(Icons.Default.Lock, contentDescription = null, tint = VaultColors.Text, modifier = Modifier.size(15.dp))
-          Spacer(Modifier.width(6.dp))
-          Text("Lock", color = VaultColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+      webChromeClient = object : WebChromeClient() {
+        override fun onShowFileChooser(
+          webView: WebView?,
+          filePathCallback: ValueCallback<Array<Uri>>?,
+          fileChooserParams: FileChooserParams?
+        ): Boolean {
+          pendingFileCallback?.onReceiveValue(null)
+          pendingFileCallback = filePathCallback
+          pendingBridgeImportReqId = null
+          return try {
+            openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            true
+          } catch (_: Throwable) {
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
+            false
+          }
+        }
+
+        override fun onCreateWindow(
+          view: WebView?,
+          isDialog: Boolean,
+          isUserGesture: Boolean,
+          resultMsg: Message?
+        ): Boolean {
+          if (!isUserGesture || resultMsg == null) return false
+          return openGoogleOAuthPopupWindow(resultMsg)
+        }
+      }
+
+      loadUrl(APP_ENTRY_URL)
+    }
+
+    webView = wv
+    return wv
+  }
+
+  @SuppressLint("SetJavaScriptEnabled")
+  private fun openGoogleOAuthPopupWindow(resultMsg: Message): Boolean {
+    val dialog = Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
+    val popupWebView = WebView(this).apply {
+      setBackgroundColor(AndroidColor.parseColor("#03110C"))
+      settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        allowFileAccess = false
+        allowContentAccess = false
+        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+      }
+      webViewClient = object : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+          return interceptAppAsset(request?.url)
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+          val uri = request?.url ?: return true
+          val host = uri.host?.lowercase(Locale.US) ?: return true
+          return !(uri.scheme == "https" && (host == APP_HOST || host == "accounts.google.com" || host.endsWith(".google.com")))
+        }
+      }
+      webChromeClient = object : WebChromeClient() {
+        override fun onCloseWindow(window: WebView?) {
+          dialog.dismiss()
         }
       }
     }
-    HorizontalDivider(color = VaultColors.Border)
+    dialog.setContentView(popupWebView)
+    dialog.setOnDismissListener {
+      popupWebView.destroy()
+      if (oauthDialog === dialog) oauthDialog = null
+    }
+    oauthDialog?.dismiss()
+    oauthDialog = dialog
+    dialog.show()
+
+    val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+    transport.webView = popupWebView
+    resultMsg.sendToTarget()
+    return true
+  }
+
+  private fun interceptAppAsset(uri: Uri?): WebResourceResponse? {
+    if (uri == null || uri.scheme != "https" || uri.host != APP_HOST) return null
+    val rawPath = uri.path ?: "/"
+    val assetName = when (rawPath) {
+      "", "/", "/index.html" -> "index.html"
+      "/sw.js" -> "sw.js"
+      "/manifest.json" -> "manifest.json"
+      else -> return WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        404,
+        "Not Found",
+        mapOf("Cache-Control" to "no-store"),
+        ByteArrayInputStream(ByteArray(0))
+      )
+    }
+    val mimeType = when (assetName) {
+      "index.html" -> "text/html"
+      "sw.js" -> "application/javascript"
+      "manifest.json" -> "application/manifest+json"
+      else -> "application/octet-stream"
+    }
+    return try {
+      val stream = assets.open(assetName)
+      WebResourceResponse(
+        mimeType,
+        "utf-8",
+        200,
+        "OK",
+        mapOf(
+          "Cache-Control" to "no-cache",
+          "X-Content-Type-Options" to "nosniff"
+        ),
+        stream
+      )
+    } catch (_: Throwable) {
+      null
+    }
+  }
+
+  private fun cleanupExportCache() {
+    try {
+      val dir = File(cacheDir, "exports")
+      if (dir.exists()) {
+        dir.listFiles()?.forEach { it.delete() }
+      }
+    } catch (_: Throwable) {
+    }
+  }
+
+  private fun dispatchImportFileResult(reqId: String, ok: Boolean, rawText: String, errMsg: String) {
+    val script = "window.__vaultImportFileCallback && window.__vaultImportFileCallback(" +
+      JSONObject.quote(reqId) + "," + ok + "," + JSONObject.quote(rawText) + "," + JSONObject.quote(errMsg) + ");"
+    runOnUiThread {
+      webView?.evaluateJavascript(script, null)
+    }
+  }
+
+  inner class NoirAndroidBridge {
+
+    @JavascriptInterface
+    fun copyToClipboard(secret: String?) {
+      val value = secret ?: ""
+      runOnUiThread {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return@runOnUiThread
+        if (value.isEmpty()) {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            cm.clearPrimaryClip()
+          } else {
+            cm.setPrimaryClip(ClipData.newPlainText("", ""))
+          }
+          return@runOnUiThread
+        }
+        val clip = ClipData.newPlainText("NOIR VAULT", value)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+          }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+          }
+        }
+        cm.setPrimaryClip(clip)
+      }
+    }
+
+    @JavascriptInterface
+    fun shareOrSaveFile(filename: String?, mimeType: String?, base64Data: String?, shareTitle: String?): Boolean {
+      if (base64Data.isNullOrEmpty()) return false
+      return try {
+        cleanupExportCache()
+        val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+        val safeName = (filename ?: "noir-vault-export.bin").replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val outFile = File(exportDir, safeName)
+        if (outFile.exists()) outFile.delete()
+        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+        FileOutputStream(outFile, false).use { it.write(bytes) }
+        bytes.fill(0)
+
+        val uri = FileProvider.getUriForFile(
+          this@MainActivity,
+          "${BuildConfig.APPLICATION_ID}.fileprovider",
+          outFile
+        )
+        val resolvedMime = if (!mimeType.isNullOrBlank()) mimeType else "application/octet-stream"
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+          type = resolvedMime
+          putExtra(Intent.EXTRA_STREAM, uri)
+          putExtra(Intent.EXTRA_SUBJECT, safeName)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(sendIntent, shareTitle ?: "NOIR VAULT").apply {
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runOnUiThread { startActivity(chooser) }
+        true
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun pickBackupFile(reqId: String) {
+      runOnUiThread {
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = null
+        pendingBridgeImportReqId = reqId
+        try {
+          openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        } catch (_: Throwable) {
+          pendingBridgeImportReqId = null
+          dispatchImportFileResult(reqId, false, "", "PICKER_UNAVAILABLE")
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun getLegacyVaultEnvelope(): String? {
+      return try {
+        val legacyPrefs = getSharedPreferences("local_vault_encrypted_store", Context.MODE_PRIVATE)
+        legacyPrefs.getString("encrypted_envelope_v1", null)
+      } catch (_: Throwable) {
+        null
+      }
+    }
+
+    @JavascriptInterface
+    fun canBiometric(): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+      return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          val bm = getSystemService(BiometricManager::class.java)
+          bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+          val bm = getSystemService(BiometricManager::class.java)
+          @Suppress("DEPRECATION")
+          bm?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+        } else {
+          packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+        }
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun enrollBiometric(reqId: String, rawKeyB64: String) {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        dispatchBioResult(reqId, false, "", "BIOMETRIC_UNSUPPORTED")
+        return
+      }
+      runOnUiThread {
+        try {
+          val keyBytes = Base64.decode(rawKeyB64, Base64.DEFAULT)
+          val secretKey = getOrCreateKeystoreSecretKey(recreate = true)
+          val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+          cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+
+          val prompt = BiometricPrompt.Builder(this@MainActivity)
+            .setTitle("Enable Biometric Unlock")
+            .setSubtitle("Seal NOIR VAULT key in Android Hardware Keystore")
+            .setNegativeButton("Cancel", mainExecutor) { _, _ ->
+              keyBytes.fill(0)
+              dispatchBioResult(reqId, false, "", "BIOMETRIC_CANCELLED")
+            }
+            .build()
+
+          val signal = CancellationSignal()
+          prompt.authenticate(
+            BiometricPrompt.CryptoObject(cipher),
+            signal,
+            mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+              override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                try {
+                  val authedCipher = result?.cryptoObject?.cipher ?: throw IllegalStateException("Missing cipher")
+                  val sealed = authedCipher.doFinal(keyBytes)
+                  val iv = authedCipher.iv
+                  getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(BIO_IV_KEY, Base64.encodeToString(iv, Base64.NO_WRAP))
+                    .putString(BIO_DATA_KEY, Base64.encodeToString(sealed, Base64.NO_WRAP))
+                    .apply()
+                  dispatchBioResult(reqId, true, "", "")
+                } catch (_: Throwable) {
+                  dispatchBioResult(reqId, false, "", "BIOMETRIC_ENROLL_FAILED")
+                } finally {
+                  keyBytes.fill(0)
+                }
+              }
+
+              override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                keyBytes.fill(0)
+                dispatchBioResult(reqId, false, "", errString?.toString() ?: "BIOMETRIC_ERROR")
+              }
+
+              override fun onAuthenticationFailed() {
+                // Keep prompt open for retry
+              }
+            }
+          )
+        } catch (_: Throwable) {
+          dispatchBioResult(reqId, false, "", "BIOMETRIC_INIT_FAILED")
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun authenticateBiometric(reqId: String, needKey: Boolean) {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        dispatchBioResult(reqId, false, "", "BIOMETRIC_UNSUPPORTED")
+        return
+      }
+      runOnUiThread {
+        try {
+          val prefs = getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE)
+          val ivB64 = prefs.getString(BIO_IV_KEY, null)
+          val dataB64 = prefs.getString(BIO_DATA_KEY, null)
+
+          val prompt = BiometricPrompt.Builder(this@MainActivity)
+            .setTitle(if (needKey) "Unlock NOIR VAULT" else "Confirm Identity")
+            .setSubtitle(if (needKey) "Verify biometric to unlock your vault" else "Authorize sensitive action")
+            .setNegativeButton("Use Password", mainExecutor) { _, _ ->
+              dispatchBioResult(reqId, false, "", "BIOMETRIC_CANCELLED")
+            }
+            .build()
+
+          val signal = CancellationSignal()
+
+          if (needKey) {
+            if (ivB64 == null || dataB64 == null) {
+              dispatchBioResult(reqId, false, "", "BIOMETRIC_NOT_ENROLLED")
+              return@runOnUiThread
+            }
+            val secretKey = getOrCreateKeystoreSecretKey(recreate = false)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP)))
+
+            prompt.authenticate(
+              BiometricPrompt.CryptoObject(cipher),
+              signal,
+              mainExecutor,
+              object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                  var plain: ByteArray? = null
+                  try {
+                    val authedCipher = result?.cryptoObject?.cipher ?: throw IllegalStateException("Missing cipher")
+                    plain = authedCipher.doFinal(Base64.decode(dataB64, Base64.NO_WRAP))
+                    val outB64 = Base64.encodeToString(plain, Base64.NO_WRAP)
+                    dispatchBioResult(reqId, true, outB64, "")
+                  } catch (_: Throwable) {
+                    dispatchBioResult(reqId, false, "", "BIOMETRIC_UNWRAP_FAILED")
+                  } finally {
+                    plain?.fill(0)
+                  }
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                  dispatchBioResult(reqId, false, "", errString?.toString() ?: "BIOMETRIC_ERROR")
+                }
+              }
+            )
+          } else {
+            prompt.authenticate(
+              signal,
+              mainExecutor,
+              object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                  dispatchBioResult(reqId, true, "", "")
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                  dispatchBioResult(reqId, false, "", errString?.toString() ?: "BIOMETRIC_ERROR")
+                }
+              }
+            )
+          }
+        } catch (_: Throwable) {
+          dispatchBioResult(reqId, false, "", "BIOMETRIC_INIT_FAILED")
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun clearBiometric() {
+      try {
+        getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        if (ks.containsAlias(BIO_KEY_ALIAS)) {
+          ks.deleteEntry(BIO_KEY_ALIAS)
+        }
+      } catch (_: Throwable) {
+      }
+    }
+
+    private fun getOrCreateKeystoreSecretKey(recreate: Boolean): SecretKey {
+      val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+      if (!recreate && ks.containsAlias(BIO_KEY_ALIAS)) {
+        val existing = ks.getKey(BIO_KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+      }
+      if (ks.containsAlias(BIO_KEY_ALIAS)) {
+        ks.deleteEntry(BIO_KEY_ALIAS)
+      }
+      val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+      val specBuilder = KeyGenParameterSpec.Builder(
+        BIO_KEY_ALIAS,
+        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+      )
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+        .setKeySize(256)
+        .setUserAuthenticationRequired(true)
+
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        specBuilder.setInvalidatedByBiometricEnrollment(true)
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        specBuilder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+      }
+      keyGen.init(specBuilder.build())
+      return keyGen.generateKey()
+    }
+
+    private fun dispatchBioResult(reqId: String, ok: Boolean, keyB64: String, errMsg: String) {
+      val script = "window.__vaultBioCallback && window.__vaultBioCallback(" +
+        JSONObject.quote(reqId) + "," + ok + "," + JSONObject.quote(keyB64) + "," + JSONObject.quote(errMsg) + ");"
+      runOnUiThread {
+        webView?.evaluateJavascript(script, null)
+      }
+    }
+  }
+
+  companion object {
+    private const val APP_HOST = "appassets.androidplatform.net"
+    private const val APP_ENTRY_URL = "https://$APP_HOST/index.html"
+    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    private const val BIO_KEY_ALIAS = "noir_vault_biometric_aes_key_v1"
+    private const val BIO_PREFS = "noir_vault_bio_keystore"
+    private const val BIO_IV_KEY = "bio_iv"
+    private const val BIO_DATA_KEY = "bio_ciphertext"
   }
 }

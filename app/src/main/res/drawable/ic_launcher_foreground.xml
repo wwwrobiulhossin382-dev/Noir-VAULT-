@@ -1,8 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/vault_icon_fg_1797065865003"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer brushed-gold vault dial ring inside 66dp safe zone (radius 27 around center 54,54) -->
+    <path
+        android:pathData="M54,27 A27,27 0 1,1 53.99,27 Z"
+        android:strokeWidth="3.2"
+        android:fillColor="#061D15">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="27"
+                android:startY="27"
+                android:endX="81"
+                android:endY="81"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFF7E7A1" />
+                <item android:offset="0.5" android:color="#FFD4AF37" />
+                <item android:offset="1" android:color="#FF9B781E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner subtle security ring -->
+    <path
+        android:pathData="M54,32 A22,22 0 1,1 53.99,32 Z"
+        android:strokeWidth="1.2"
+        android:strokeAlpha="0.65"
+        android:strokeColor="#FFD4AF37"
+        android:fillColor="#00000000" />
+
+    <!-- Bold gold vault N monogram -->
+    <path
+        android:pathData="M43,69 L43,39 L65,69 L65,39"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="43"
+                android:startY="39"
+                android:endX="65"
+                android:endY="69"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFF7E7A1" />
+                <item android:offset="0.5" android:color="#FFD4AF37" />
+                <item android:offset="1" android:color="#FF9B781E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Central gold keyhole lock emblem -->
+    <path
+        android:pathData="M54,50 A4,4 0 1,1 53.99,50 Z"
+        android:fillColor="#04140E"
+        android:strokeWidth="2.2"
+        android:strokeColor="#FFF7E7A1" />
+    <path
+        android:pathData="M54,56 L54,62"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFD4AF37" />
+</vector>

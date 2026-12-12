@@ -1,16 +1,41 @@
 package com.example
 
-import org.junit.Assert.*
+import com.example.vault.VaultCrypto
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
-/**
- * Example local unit test, which will execute on the development machine (host).
- *
- * See [testing documentation](http://d.android.com/tools/testing).
- */
 class ExampleUnitTest {
   @Test
-  fun addition_isCorrect() {
-    assertEquals(4, 2 + 2)
+  fun bundledOfflinePwaAssetsAreInSync() {
+    val projectRoot = generateSequence(File(System.getProperty("user.dir") ?: ".")) { it.parentFile }
+      .firstOrNull { File(it, "app/src/main/assets/index.html").exists() }
+      ?: File(".")
+    val rootIndex = File(projectRoot, "index.html")
+    val assetIndex = File(projectRoot, "app/src/main/assets/index.html")
+    val assetSw = File(projectRoot, "app/src/main/assets/sw.js")
+    val assetManifest = File(projectRoot, "app/src/main/assets/manifest.json")
+
+    assertTrue(assetIndex.exists())
+    assertTrue(assetSw.exists())
+    assertTrue(assetManifest.exists())
+    if (rootIndex.exists()) {
+      assertEquals(rootIndex.readText(), assetIndex.readText())
+    }
+    assertTrue(assetIndex.readText().contains("INACTIVITY_LOCK_MS = 120000"))
+    assertTrue(assetSw.readText().contains("const APP_VERSION = '2.0.0';"))
+    assertTrue(assetSw.readText().contains("const APP_BUILD = '4';"))
+    assertTrue(assetManifest.readText().contains("\"name\": \"NOIR VAULT\""))
+  }
+
+  @Test
+  fun generatorAndStrengthEvaluatorMeetSecurityBaseline() {
+    val generated = VaultCrypto.generateSecurePassword(20, upper = true, lower = true, numbers = true, symbols = true)
+    assertEquals(20, generated.length)
+    val strength = VaultCrypto.evaluatePasswordStrength(generated)
+    assertFalse(strength.isWeak)
+    assertTrue(strength.bits >= 80)
   }
 }
