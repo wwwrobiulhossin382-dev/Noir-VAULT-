@@ -5,7 +5,8 @@
 'use strict';
 
 const APP_VERSION = '2.0.0';
-const CACHE_NAME = 'noir-vault-cache-v' + APP_VERSION;
+const APP_BUILD = '2';
+const CACHE_NAME = 'noir-vault-cache-v' + APP_VERSION + '-b' + APP_BUILD;
 const CORE_ASSETS = [
   './',
   './index.html',

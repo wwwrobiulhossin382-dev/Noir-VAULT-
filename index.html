@@ -86,6 +86,11 @@
     }
 
     body.tier-low .glass,
+    body.tier-low .card,
+    body.tier-low .glass-card,
+    body.tier-low .ios-group,
+    body.tier-low .entry-card,
+    body.tier-low .smart-card,
     body.tier-low .topbar,
     body.tier-low .bottom-nav,
     body.tier-low .modal-sheet,
@@ -93,7 +98,7 @@
     body.tier-low .tooltip-bubble {
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
-      background: rgba(8, 29, 21, 0.96) !important;
+      background: linear-gradient(155deg, rgba(12, 42, 30, 0.96), rgba(5, 20, 14, 0.98)) !important;
     }
 
     body.anim-light * { transition-duration: 0.09s !important; }
@@ -187,6 +192,10 @@
       -webkit-background-clip: text; background-clip: text; color: transparent;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
+    .topbar-scrolled-title {
+      font-size: 14px; font-weight: 700; color: var(--gold-bright);
+      letter-spacing: 0.02em; transition: opacity 0.2s ease, transform 0.2s ease;
+    }
     .offline-badge {
       display: inline-flex; align-items: center; gap: 5px;
       font-size: 11px; font-weight: 600; color: var(--emerald);
@@ -212,6 +221,11 @@
       display: flex; flex-direction: column; gap: 14px;
       transition: padding-bottom 0.2s ease;
     }
+    .main-area.tab-enter { animation: tabScreenFade 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes tabScreenFade {
+      from { opacity: 0.35; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
     .main-area.auth-mode {
       padding-bottom: calc(32px + var(--safe-bottom));
       justify-content: center;
@@ -220,6 +234,7 @@
 
     /* iOS Large Title Header */
     .ios-large-title-wrap { padding: 2px 2px 4px; transition: opacity 0.2s ease, transform 0.2s ease; }
+    .ios-large-title-wrap.scrolled { opacity: 0.25; transform: translateY(-4px) scale(0.96); transform-origin: left top; }
     .ios-large-title {
       margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em;
       color: var(--text);
@@ -337,14 +352,14 @@
       100% { transform: translateX(110%); }
     }
     .noir-title-lock {
-      margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 0.22em;
+      margin: 0; font-size: 25px; font-weight: 300; letter-spacing: 0.24em;
       background: linear-gradient(135deg, #fff3c4, var(--gold), #cbd5e1);
       -webkit-background-clip: text; background-clip: text; color: transparent;
       animation: letterOpen 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     @keyframes letterOpen {
-      from { opacity: 0; letter-spacing: 0.08em; transform: translateY(6px); }
-      to { opacity: 1; letter-spacing: 0.22em; transform: translateY(0); }
+      from { opacity: 0; letter-spacing: 0.1em; transform: translateY(6px); }
+      to { opacity: 1; letter-spacing: 0.24em; transform: translateY(0); }
     }
 
     /* Unlock Door / Glass Dissolve Overlay (~600ms) */
@@ -449,6 +464,8 @@
     .entry-swipe-wrap {
       position: relative; overflow: hidden; border-radius: var(--radius);
       box-shadow: var(--shadow-card);
+      content-visibility: auto;
+      contain-intrinsic-size: 72px;
     }
     .entry-swipe-actions {
       position: absolute; inset: 0 0 0 auto; display: flex; align-items: stretch; z-index: 1;
@@ -482,11 +499,12 @@
     .entry-card:hover { border-color: var(--glass-border); }
     .entry-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 44px; }
     .cat-avatar {
-      width: 44px; height: 44px; border-radius: 13px;
-      background: linear-gradient(145deg, rgba(212, 175, 55, 0.16), rgba(5, 22, 16, 0.85));
+      width: 44px; height: 44px; border-radius: 50%;
+      background: linear-gradient(145deg, rgba(212, 175, 55, 0.18), rgba(5, 22, 16, 0.86));
       border: 1px solid var(--glass-border);
       color: var(--gold-bright);
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
     .entry-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     .entry-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -495,6 +513,12 @@
     .entry-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
     .star-btn { color: var(--text-dim); background: transparent; border: none; box-shadow: none; }
     .star-btn.starred { color: var(--gold-bright); }
+    .star-btn.starred svg { animation: starPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+    @keyframes starPop {
+      0% { transform: scale(0.7); }
+      60% { transform: scale(1.22); }
+      100% { transform: scale(1); }
+    }
 
     /* Settings Grouped iOS List */
     .ios-group {
@@ -552,6 +576,17 @@
       color: #051811;
       box-shadow: 0 12px 28px rgba(212, 175, 55, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.5);
       z-index: 25;
+      overflow: visible;
+    }
+    .fab::after {
+      content: ''; position: absolute; inset: -4px; border-radius: 22px;
+      border: 1.5px solid rgba(245, 223, 140, 0.55);
+      pointer-events: none;
+      animation: fabGlowPulse 3.2s ease-in-out infinite;
+    }
+    @keyframes fabGlowPulse {
+      0%, 100% { opacity: 0.25; transform: scale(1); }
+      50% { opacity: 0.72; transform: scale(1.07); }
     }
 
     .bottom-nav {
@@ -640,7 +675,7 @@
     .icon-cell span { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 66px; }
     .icon-cell.selected { border-color: var(--gold); background: var(--gold-soft); }
 
-    /* Secure In-App Keyboard (ZERO highlight/pop/animation on character keys) */
+    /* Secure In-App Keyboard (Slide Up/Down + Cross-fade; ZERO highlight/pop/animation on character keys) */
     .secure-kbd {
       position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
       width: 100%; max-width: 680px; z-index: 90;
@@ -651,10 +686,34 @@
       box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.65);
       display: flex; flex-direction: column; gap: 6px;
       user-select: none; -webkit-user-select: none;
+      animation: kbdSlideUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .secure-kbd.closing {
+      animation: kbdSlideDown 0.18s ease forwards;
+      pointer-events: none;
+    }
+    @keyframes kbdSlideUp {
+      from { opacity: 0.2; transform: translate(-50%, 100%); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    @keyframes kbdSlideDown {
+      from { opacity: 1; transform: translate(-50%, 0); }
+      to { opacity: 0; transform: translate(-50%, 100%); }
+    }
+    .kbd-rows-wrap {
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .kbd-rows-wrap.crossfade {
+      animation: kbdCrossfade 0.15s ease both;
+    }
+    @keyframes kbdCrossfade {
+      from { opacity: 0.35; }
+      to { opacity: 1; }
     }
     .kbd-toolbar {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 0 4px 2px; font-size: 11px; color: var(--gold-bright); font-weight: 700;
+      padding: 0 6px 3px; font-size: 11px; color: var(--gold-bright); font-weight: 700;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.15);
     }
     .kbd-row { display: flex; gap: 4px; justify-content: center; }
     .kbd-key {
@@ -715,10 +774,19 @@
     <header id="topbar" class="topbar">
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
-            <circle cx="32" cy="32" r="24" stroke="#d4af37" stroke-width="3"/>
-            <path d="M22 44V20l20 24V20" stroke="#f5df8c" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="32" cy="32" r="4" fill="#061c14" stroke="#d4af37" stroke-width="2.2"/>
+          <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
+            <defs>
+              <linearGradient id="brandGold" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#f9ebc0"/>
+                <stop offset="50%" stop-color="#d4af37"/>
+                <stop offset="100%" stop-color="#9c7a1b"/>
+              </linearGradient>
+            </defs>
+            <circle cx="32" cy="32" r="25" stroke="url(#brandGold)" stroke-width="2.2"/>
+            <circle cx="32" cy="32" r="20" stroke="url(#brandGold)" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"/>
+            <path d="M22 43V21l20 22V21" stroke="url(#brandGold)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="32" cy="32" r="4.2" fill="#061c14" stroke="url(#brandGold)" stroke-width="2"/>
+            <path d="M32 36v4" stroke="url(#brandGold)" stroke-width="2" stroke-linecap="round"/>
           </svg>
         </div>
         <div class="brand-text">
@@ -729,6 +797,8 @@
           </span>
         </div>
       </div>
+
+      <span id="topbar-scrolled-title" class="topbar-scrolled-title hidden"></span>
 
       <div style="display:flex;align-items:center;gap:8px;">
         <button id="manual-lock-btn" class="lock-icon-btn hidden" type="button" aria-label="Lock" data-tooltip="Lock">
@@ -787,6 +857,7 @@
          1. CONSTANTS, PERFORMANCE TIERS & RUNTIME STATE
          ========================================================= */
       const APP_VERSION = '2.0.0';
+      const APP_BUILD = '2';
       const STORAGE_KEY = 'local_vault_encrypted_v1';
       const V1_SAFETY_BACKUP_KEY = 'local_vault_encrypted_v1_v1_backup';
       const UI_PREFS_KEY = 'noir_vault_ui_prefs_v2';
@@ -950,7 +1021,10 @@
         kbdShowValue: false,
         kbdShift: false,
         kbdLayout: 'en',
+        kbdAnimateSwap: false,
+        kbdCloseTimer: null,
         lastBioVerifiedAt: 0,
+        pendingBioOnFocus: false,
         generatorOpts: { length: 20, upper: true, lower: true, numbers: true, symbols: true, current: '' }
       };
 
@@ -1027,22 +1101,99 @@
         return bytes;
       }
 
+      function deriveKeyBitsInWorker(pwdBytes, saltBytes, iterations) {
+        return new Promise(function (resolve, reject) {
+          if (typeof Worker === 'undefined' || typeof Blob === 'undefined') {
+            reject(new Error('NO_WORKER'));
+            return;
+          }
+          const workerSrc = [
+            'self.onmessage = async function(e) {',
+            '  var pwd = null, salt = null, out = null;',
+            '  try {',
+            '    pwd = new Uint8Array(e.data.pwd);',
+            '    salt = new Uint8Array(e.data.salt);',
+            '    var base = await crypto.subtle.importKey("raw", pwd, { name: "PBKDF2" }, false, ["deriveBits"]);',
+            '    pwd.fill(0);',
+            '    var bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt, iterations: e.data.iters, hash: "SHA-256" }, base, 256);',
+            '    out = new Uint8Array(bits);',
+            '    self.postMessage({ ok: true, bits: out.buffer }, [out.buffer]);',
+            '  } catch (_err) {',
+            '    if (pwd) pwd.fill(0);',
+            '    self.postMessage({ ok: false });',
+            '  }',
+            '};'
+          ].join('\n');
+          let blobUrl = null;
+          let worker = null;
+          const pwdCopy = new Uint8Array(pwdBytes);
+          const saltCopy = new Uint8Array(saltBytes);
+          try {
+            const blob = new Blob([workerSrc], { type: 'application/javascript' });
+            blobUrl = URL.createObjectURL(blob);
+            worker = new Worker(blobUrl);
+            const timer = setTimeout(function () {
+              try { worker.terminate(); } catch (_e) {}
+              if (blobUrl) URL.revokeObjectURL(blobUrl);
+              reject(new Error('WORKER_TIMEOUT'));
+            }, 20000);
+            worker.onmessage = function (ev) {
+              clearTimeout(timer);
+              try { worker.terminate(); } catch (_e) {}
+              if (blobUrl) URL.revokeObjectURL(blobUrl);
+              if (ev.data && ev.data.ok && ev.data.bits) {
+                resolve(new Uint8Array(ev.data.bits));
+              } else {
+                reject(new Error('WORKER_ERR'));
+              }
+            };
+            worker.onerror = function () {
+              clearTimeout(timer);
+              try { worker.terminate(); } catch (_e) {}
+              if (blobUrl) URL.revokeObjectURL(blobUrl);
+              reject(new Error('WORKER_ERROR'));
+            };
+            worker.postMessage(
+              { pwd: pwdCopy.buffer, salt: saltCopy.buffer, iters: iterations },
+              [pwdCopy.buffer, saltCopy.buffer]
+            );
+          } catch (err) {
+            pwdCopy.fill(0);
+            if (blobUrl) URL.revokeObjectURL(blobUrl);
+            reject(err);
+          }
+        });
+      }
+
       async function deriveAesKey(passwordStr, saltBytes, iterations, extractableFlag) {
         const pwdBytes = new TextEncoder().encode(passwordStr);
         const isExtractable = Boolean(extractableFlag);
+        let rawKeyBits = null;
         try {
-          const baseKey = await window.crypto.subtle.importKey(
-            'raw', pwdBytes, { name: KDF_NAME }, false, ['deriveKey']
-          );
-          return await window.crypto.subtle.deriveKey(
-            { name: KDF_NAME, salt: saltBytes, iterations: iterations, hash: KDF_HASH },
-            baseKey,
-            { name: 'AES-GCM', length: 256 },
-            isExtractable,
-            isExtractable ? ['encrypt', 'decrypt'] : ['encrypt', 'decrypt']
-          );
+          try {
+            rawKeyBits = await deriveKeyBitsInWorker(pwdBytes, saltBytes, iterations);
+            return await window.crypto.subtle.importKey(
+              'raw',
+              rawKeyBits,
+              { name: 'AES-GCM', length: 256 },
+              isExtractable,
+              ['encrypt', 'decrypt']
+            );
+          } catch (_workerFallback) {
+            const baseKey = await window.crypto.subtle.importKey(
+              'raw', pwdBytes, { name: KDF_NAME }, false, ['deriveKey']
+            );
+            return await window.crypto.subtle.deriveKey(
+              { name: KDF_NAME, salt: saltBytes, iterations: iterations, hash: KDF_HASH },
+              baseKey,
+              { name: 'AES-GCM', length: 256 },
+              isExtractable,
+              ['encrypt', 'decrypt']
+            );
+          }
         } finally {
           pwdBytes.fill(0);
+          if (rawKeyBits) rawKeyBits.fill(0);
         }
       }
 
@@ -1253,6 +1404,7 @@
           favorite: Boolean(raw && raw.favorite),
           icon: typeof (raw && raw.icon) === 'string' && raw.icon ? raw.icon : 'auto',
           useCount: Number.isInteger(raw && raw.useCount) && raw.useCount >= 0 ? raw.useCount : 0,
+          copyCount: Number.isInteger(raw && raw.copyCount) && raw.copyCount >= 0 ? raw.copyCount : 0,
           ssid: typeof (raw && raw.ssid) === 'string' ? raw.ssid : '',
           wifiSecurity: WIFI_SECURITY_OPTIONS.includes(raw && raw.wifiSecurity) ? raw.wifiSecurity : 'WPA2',
           accountNumber: typeof (raw && raw.accountNumber) === 'string' ? raw.accountNumber : '',
@@ -1341,7 +1493,7 @@
         return parsed;
       }
 
-      async function saveEncryptedVault(key, saltB64, iterations, vaultData, keepV1SafetyBackup) {
+      async function saveEncryptedVault(key, saltB64, iterations, vaultData, _keepSafetyBackup) {
         if (runtime.demoMode) return null;
         vaultData.version = CURRENT_SCHEMA_VERSION;
         const encrypted = await encryptPayload(key, vaultData);
@@ -1355,15 +1507,13 @@
         const serialized = JSON.stringify(envelope);
 
         let safetySaved = false;
-        if (keepV1SafetyBackup) {
-          try {
-            const oldRaw = window.localStorage.getItem(STORAGE_KEY);
-            if (oldRaw) {
-              window.localStorage.setItem(V1_SAFETY_BACKUP_KEY, oldRaw);
-              safetySaved = true;
-            }
-          } catch (_e) {}
-        }
+        try {
+          const oldRaw = window.localStorage.getItem(STORAGE_KEY);
+          if (oldRaw) {
+            window.localStorage.setItem(V1_SAFETY_BACKUP_KEY, oldRaw);
+            safetySaved = true;
+          }
+        } catch (_e) {}
 
         try {
           window.localStorage.setItem(STORAGE_KEY, serialized);
@@ -1791,15 +1941,31 @@
         let cmds = [];
         let y = 710;
 
+        function pushPdfCircle(cx, cy, r) {
+          const k = 0.5522847498 * r;
+          const f = function (n) { return n.toFixed(2); };
+          cmds.push(
+            f(cx + r) + ' ' + f(cy) + ' m ' +
+            f(cx + r) + ' ' + f(cy + k) + ' ' + f(cx + k) + ' ' + f(cy + r) + ' ' + f(cx) + ' ' + f(cy + r) + ' c ' +
+            f(cx - k) + ' ' + f(cy + r) + ' ' + f(cx - r) + ' ' + f(cy + k) + ' ' + f(cx - r) + ' ' + f(cy) + ' c ' +
+            f(cx - r) + ' ' + f(cy - k) + ' ' + f(cx - k) + ' ' + f(cy - r) + ' ' + f(cx) + ' ' + f(cy - r) + ' c ' +
+            f(cx + k) + ' ' + f(cy - r) + ' ' + f(cx + r) + ' ' + f(cy - k) + ' ' + f(cx + r) + ' ' + f(cy) + ' c S'
+          );
+        }
+
         function startPageHeader(isFirst) {
           cmds = [];
-          // Emerald banner + Gold rule + Monogram N emblem
+          // Emerald banner + Gold rule + Bezier Gold Vault Monogram N emblem
           cmds.push('0.024 0.141 0.098 rg 0 726 612 66 re f');
           cmds.push('0.831 0.686 0.216 rg 0 723 612 3 re f');
-          // Emblem circle & N
-          cmds.push('0.831 0.686 0.216 RG 1.8 w 46 759 18 0 360 arc'); // approximated via box/N below
-          cmds.push('0.831 0.686 0.216 RG 1.6 w 38 743 32 32 re S');
-          cmds.push('0.961 0.875 0.549 rg BT /F2 18 Tf 47 752 Td (N) Tj ET');
+          // Outer gold vault ring + inner dial ring + gold N vector lines + keyhole
+          cmds.push('0.831 0.686 0.216 RG 1.6 w');
+          pushPdfCircle(54, 759, 16);
+          cmds.push('0.831 0.686 0.216 RG 0.8 w');
+          pushPdfCircle(54, 759, 12.5);
+          cmds.push('0.961 0.875 0.549 RG 2.2 w 1 J 1 j 48 751 m 48 767 l 60 751 l 60 767 l S');
+          cmds.push('0.024 0.141 0.098 rg 0.831 0.686 0.216 RG 1.2 w');
+          pushPdfCircle(54, 759, 2.5);
           cmds.push('0.961 0.875 0.549 rg BT /F2 16 Tf 82 762 Td (NOIR VAULT) Tj ET');
           cmds.push('0.800 0.850 0.820 rg BT /F1 9 Tf 82 746 Td (' + escapePdfText('UNENCRYPTED EXPORT - HANDLE WITH CARE') + ') Tj ET');
           y = 696;
@@ -1915,113 +2081,122 @@
       }
 
       /* =========================================================
-         7. ICONS (48 Gold Line-Art SVGs + Auto Matcher + UI Icons)
+         7. ICONS (45 Gold Line-Art SVGs + Auto + Noir Emblem + UI Icons)
          ========================================================= */
       const ENTRY_ICON_DEFS = [
         { id: 'auto', label: 'Auto', group: 'All' },
-        { id: 'key', label: 'Key', group: 'Tech & Web' },
-        { id: 'shield', label: 'Shield', group: 'Tech & Web' },
-        { id: 'lock', label: 'Lock', group: 'Tech & Web' },
-        { id: 'globe', label: 'Web', group: 'Tech & Web' },
-        { id: 'wifi', label: 'WiFi', group: 'Tech & Web' },
-        { id: 'bank', label: 'Bank', group: 'Finance' },
-        { id: 'card', label: 'Card', group: 'Finance' },
-        { id: 'wallet', label: 'Wallet', group: 'Finance' },
-        { id: 'mail', label: 'Email', group: 'Tech & Web' },
-        { id: 'chat', label: 'Chat', group: 'Social' },
-        { id: 'phone', label: 'Phone', group: 'Social' },
-        { id: 'user', label: 'Account', group: 'Social' },
-        { id: 'users', label: 'Social', group: 'Social' },
-        { id: 'google', label: 'Google', group: 'Tech & Web' },
-        { id: 'apple', label: 'Apple', group: 'Tech & Web' },
-        { id: 'microsoft', label: 'Microsoft', group: 'Tech & Web' },
+        // Social (12)
         { id: 'facebook', label: 'Facebook', group: 'Social' },
         { id: 'instagram', label: 'Instagram', group: 'Social' },
-        { id: 'x', label: 'X', group: 'Social' },
-        { id: 'linkedin', label: 'LinkedIn', group: 'Social' },
-        { id: 'github', label: 'GitHub', group: 'Tech & Web' },
-        { id: 'youtube', label: 'YouTube', group: 'Lifestyle' },
+        { id: 'whatsapp', label: 'WhatsApp', group: 'Social' },
+        { id: 'telegram', label: 'Telegram', group: 'Social' },
+        { id: 'x', label: 'X / Twitter', group: 'Social' },
         { id: 'tiktok', label: 'TikTok', group: 'Social' },
+        { id: 'youtube', label: 'YouTube', group: 'Social' },
+        { id: 'linkedin', label: 'LinkedIn', group: 'Social' },
+        { id: 'snapchat', label: 'Snapchat', group: 'Social' },
         { id: 'discord', label: 'Discord', group: 'Social' },
         { id: 'reddit', label: 'Reddit', group: 'Social' },
-        { id: 'spotify', label: 'Spotify', group: 'Lifestyle' },
-        { id: 'netflix', label: 'Streaming', group: 'Lifestyle' },
-        { id: 'amazon', label: 'Amazon', group: 'Lifestyle' },
-        { id: 'paypal', label: 'PayPal', group: 'Finance' },
-        { id: 'stripe', label: 'Payments', group: 'Finance' },
-        { id: 'crypto', label: 'Crypto', group: 'Finance' },
-        { id: 'cloud', label: 'Cloud', group: 'Tech & Web' },
-        { id: 'server', label: 'Server', group: 'Tech & Web' },
-        { id: 'terminal', label: 'Terminal', group: 'Tech & Web' },
-        { id: 'code', label: 'Dev', group: 'Tech & Web' },
-        { id: 'game', label: 'Gaming', group: 'Lifestyle' },
-        { id: 'music', label: 'Music', group: 'Lifestyle' },
-        { id: 'camera', label: 'Photo', group: 'Lifestyle' },
-        { id: 'video', label: 'Video', group: 'Lifestyle' },
-        { id: 'shopping', label: 'Shopping', group: 'Lifestyle' },
-        { id: 'travel', label: 'Travel', group: 'Lifestyle' },
-        { id: 'flight', label: 'Flights', group: 'Lifestyle' },
-        { id: 'home', label: 'Home', group: 'Lifestyle' },
-        { id: 'work', label: 'Work', group: 'Lifestyle' },
-        { id: 'health', label: 'Health', group: 'Lifestyle' },
-        { id: 'book', label: 'Library', group: 'Lifestyle' },
-        { id: 'star', label: 'VIP', group: 'Lifestyle' }
+        { id: 'pinterest', label: 'Pinterest', group: 'Social' },
+        // Email / Google (6)
+        { id: 'gmail', label: 'Gmail', group: 'Email / Google' },
+        { id: 'outlook', label: 'Outlook', group: 'Email / Google' },
+        { id: 'yahoo', label: 'Yahoo', group: 'Email / Google' },
+        { id: 'google', label: 'Google', group: 'Email / Google' },
+        { id: 'apple', label: 'Apple', group: 'Email / Google' },
+        { id: 'microsoft', label: 'Microsoft', group: 'Email / Google' },
+        // Bank / Payment (8)
+        { id: 'bank', label: 'Bank', group: 'Bank / Payment' },
+        { id: 'bkash', label: 'bKash', group: 'Bank / Payment' },
+        { id: 'nagad', label: 'Nagad', group: 'Bank / Payment' },
+        { id: 'rocket', label: 'Rocket', group: 'Bank / Payment' },
+        { id: 'card', label: 'Card', group: 'Bank / Payment' },
+        { id: 'wallet', label: 'Wallet', group: 'Bank / Payment' },
+        { id: 'paypal', label: 'PayPal', group: 'Bank / Payment' },
+        { id: 'crypto', label: 'Crypto', group: 'Bank / Payment' },
+        // WiFi / Devices (6)
+        { id: 'wifi', label: 'WiFi', group: 'WiFi / Devices' },
+        { id: 'router', label: 'Router', group: 'WiFi / Devices' },
+        { id: 'phone', label: 'Phone', group: 'WiFi / Devices' },
+        { id: 'laptop', label: 'Laptop', group: 'WiFi / Devices' },
+        { id: 'tv', label: 'TV', group: 'WiFi / Devices' },
+        { id: 'camera', label: 'Camera', group: 'WiFi / Devices' },
+        // Other (13)
+        { id: 'work', label: 'Work', group: 'Other' },
+        { id: 'cloud', label: 'Cloud', group: 'Other' },
+        { id: 'shopping', label: 'Shopping', group: 'Other' },
+        { id: 'game', label: 'Game', group: 'Other' },
+        { id: 'education', label: 'Education', group: 'Other' },
+        { id: 'health', label: 'Health', group: 'Other' },
+        { id: 'travel', label: 'Travel', group: 'Other' },
+        { id: 'key', label: 'Key', group: 'Other' },
+        { id: 'lock', label: 'Lock', group: 'Other' },
+        { id: 'note', label: 'Note', group: 'Other' },
+        { id: 'id_card', label: 'ID Card', group: 'Other' },
+        { id: 'star', label: 'Star', group: 'Other' },
+        { id: 'folder', label: 'Folder', group: 'Other' }
       ];
 
       const SVG_ICON_PATHS = {
         'auto': ['M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z', 'M19 16l.8 2 .8.8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z'],
-        'key': ['M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'],
-        'shield': ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
-        'lock': ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z', 'M7 11V7a5 5 0 0 1 10 0v4'],
-        'globe': ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z', 'M2 12h20', 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'],
-        'wifi': ['M5 12.55a11 11 0 0 1 14.08 0', 'M1.42 9a16 16 0 0 1 21.16 0', 'M8.53 16.11a6 6 0 0 1 6.95 0', 'M12 20h.01'],
-        'WiFi': ['M5 12.55a11 11 0 0 1 14.08 0', 'M1.42 9a16 16 0 0 1 21.16 0', 'M8.53 16.11a6 6 0 0 1 6.95 0', 'M12 20h.01'],
-        'bank': ['M3 21h18', 'M3 10h18', 'M5 6l7-3 7 3', 'M4 10v11', 'M20 10v11', 'M8 14v3', 'M12 14v3', 'M16 14v3'],
-        'Bank': ['M3 21h18', 'M3 10h18', 'M5 6l7-3 7 3', 'M4 10v11', 'M20 10v11', 'M8 14v3', 'M12 14v3', 'M16 14v3'],
-        'card': ['M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7z', 'M2 10h20', 'M6 15h4'],
-        'wallet': ['M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3v2a1 1 0 0 1-1 1H4a2 2 0 0 1-2-2V5'],
-        'mail': ['M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z', 'M22 6l-10 7L2 6'],
-        'Email': ['M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z', 'M22 6l-10 7L2 6'],
-        'chat': ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
-        'phone': ['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z'],
-        'user': ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
-        'users': ['M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M23 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
-        'Social Media': ['M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M23 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
-        'Other': ['M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'],
+        // Social (12)
+        'facebook': ['M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z'],
+        'instagram': ['M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M17.5 6.5h.01'],
+        'whatsapp': ['M21 11.5a8.5 8.5 0 0 1-12.7 7.4L3 20l1.2-5A8.5 8.5 0 1 1 21 11.5z', 'M9.5 8.8c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.4c.1.2.1.4 0 .6l-.4.5c.5.9 1.2 1.6 2.1 2.1l.5-.4c.2-.1.4-.1.6 0l1.4.6c.3.1.4.3.4.5v.5c0 .3 0 .5-.4.7-.5.3-1.4.4-2.5 0a8 8 0 0 1-4.1-4.1c-.4-1.1-.3-2 0-2.4z'],
+        'telegram': ['M22 2L11 13', 'M22 2l-7 20-4-9-9-4 20-7z'],
+        'x': ['M4 4l16 16', 'M20 4L4 20'],
+        'tiktok': ['M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5'],
+        'youtube': ['M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z', 'M9.75 15.02l5.75-3.27-5.75-3.27v6.54z'],
+        'linkedin': ['M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z', 'M2 9h4v12H2z', 'M4 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
+        'snapchat': ['M12 3c-2.6 0-4.2 1.8-4.2 4.3v2.3c-.6.2-1.4.1-1.8.6-.3.4 0 .9.7 1.1.4.1.7.4.5.9-.5 1.4-1.7 2.4-3.2 2.9-.3.1-.4.5-.1.7.8.6 1.9.8 2.8 1 .3.8.7 1.5 1.7 1.7.8.2 1.8-.3 3.6-.3s2.8.5 3.6.3c1-.2 1.4-.9 1.7-1.7.9-.2 2-.4 2.8-1 .3-.2.2-.6-.1-.7-1.5-.5-2.7-1.5-3.2-2.9-.2-.5.1-.8.5-.9.7-.2 1-.7.7-1.1-.4-.5-1.2-.4-1.8-.6V7.3C16.2 4.8 14.6 3 12 3z'],
+        'discord': ['M8 12h.01', 'M16 12h.01', 'M7 5h10l2 4v8l-4 2-2-2h-2l-2 2-4-2V9l2-4z'],
+        'reddit': ['M12 22a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M9 13h.01', 'M15 13h.01', 'M9 16c1.5 1 4.5 1 6 0', 'M12 4l2-2 3 1'],
+        'pinterest': ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z', 'M10.5 21l2-7.5', 'M9.5 14.5c-1.5-1.2-1.6-3.7-.3-5.2 1.3-1.4 3.7-1.6 5.2-.3 1.4 1.2 1.4 3.6.2 5-.9 1-2.4 1.1-3.2.2'],
+        // Email / Google (6)
+        'gmail': ['M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M4 6l8 6 8-6', 'M6 18V8', 'M18 18V8'],
+        'outlook': ['M3 5h11v14H3z', 'M14 7h7v10h-7', 'M14 7l7 5-7 5', 'M8.5 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+        'yahoo': ['M4 5l6 7v7', 'M16 5l-6 7', 'M20 5v8', 'M20 17h.01'],
         'google': ['M20.5 12.2c0-.7-.1-1.3-.2-1.9H12v3.8h4.8a4.2 4.2 0 0 1-1.8 2.7v2.3h2.9c1.7-1.6 2.6-4 2.6-6.9z', 'M12 21c2.4 0 4.5-.8 6-2.2l-2.9-2.3c-.8.6-1.9.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H3.9v2.4A9 9 0 0 0 12 21z', 'M6.9 13.6A5.4 5.4 0 0 1 6.6 12c0-.6.1-1.1.3-1.6V8H3.9A9 9 0 0 0 3 12c0 1.4.3 2.8.9 4l3-2.4z', 'M12 6.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 3.9 8l3 2.4C7.6 8.2 9.6 6.6 12 6.6z'],
         'apple': ['M16.5 13.5c0-2.5 2-3.7 2.1-3.8-1.1-1.6-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.6.9-.8 0-1.9-.9-3.2-.9-1.6 0-3.1.9-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3.1 2.4 1.2-.1 1.7-.8 3.2-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1-.1-2.8-1.1-2.8-3.7z', 'M14.3 6.2c.7-.8 1.1-2 1-3.2-1 .1-2.1.6-2.8 1.5-.6.7-1.1 1.9-1 3 1.1.1 2.2-.5 2.8-1.3z'],
         'microsoft': ['M3 3h8v8H3z', 'M13 3h8v8h-8z', 'M3 13h8v8H3z', 'M13 13h8v8h-8z'],
-        'facebook': ['M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z'],
-        'instagram': ['M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M17.5 6.5h.01'],
-        'x': ['M4 4l16 16', 'M20 4L4 20'],
-        'linkedin': ['M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z', 'M2 9h4v12H2z', 'M4 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
-        'github': ['M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22'],
-        'youtube': ['M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z', 'M9.75 15.02l5.75-3.27-5.75-3.27v6.54z'],
-        'tiktok': ['M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5'],
-        'discord': ['M8 12h.01', 'M16 12h.01', 'M7 5h10l2 4v8l-4 2-2-2h-2l-2 2-4-2V9l2-4z'],
-        'reddit': ['M12 22a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M9 13h.01', 'M15 13h.01', 'M9 16c1.5 1 4.5 1 6 0', 'M12 4l2-2 3 1'],
-        'spotify': ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z', 'M7 10a10 10 0 0 1 10 1', 'M8 13a8 8 0 0 1 8 1', 'M9 16a6 6 0 0 1 6 .7'],
-        'netflix': ['M6 4v16', 'M18 4v16', 'M6 4l12 16'],
-        'amazon': ['M4 15c4 3 12 3 16-1', 'M17 12l3 2-1 3', 'M7 10V7a5 5 0 0 1 10 0v3'],
+        // Bank / Payment (8)
+        'bank': ['M3 21h18', 'M3 10h18', 'M5 6l7-3 7 3', 'M4 10v11', 'M20 10v11', 'M8 14v3', 'M12 14v3', 'M16 14v3'],
+        'bkash': ['M4 4l8 5-3 7-5-4z', 'M12 9l8-2-6 7-5 2', 'M14 14l4 6-7-4'],
+        'nagad': ['M12 21c4.5-3.2 7-7 7-11a7 7 0 1 0-14 0c0 4 2.5 7.8 7 11z', 'M9 11l3-3 3 3-3 4-3-4z'],
+        'rocket': ['M12 2c3.5 3 5 7 5 11l-5 4-5-4c0-4 1.5-8 5-11z', 'M7 13l-3 3v3l4-2', 'M17 13l3 3v3l-4-2', 'M12 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'],
+        'card': ['M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7z', 'M2 10h20', 'M6 15h4'],
+        'wallet': ['M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3v2a1 1 0 0 1-1 1H4a2 2 0 0 1-2-2V5'],
         'paypal': ['M7 20l2-14h6a4 4 0 0 1 0 8H9', 'M10 20l1.5-9h4.5a3.5 3.5 0 0 1 0 7h-5'],
-        'stripe': ['M17 8c-1.5-1-3.5-1.2-5-.6-1.8.7-2 2.4-.2 3.2 2 .9 5.5 1.1 5.7 3.8.2 2.5-2.2 4-5.2 3.9-1.8 0-3.6-.6-4.8-1.4'],
         'crypto': ['M9 4v16', 'M13 4v16', 'M7 7h7a3 3 0 0 1 0 6H7', 'M7 13h8a3 3 0 0 1 0 6H7'],
-        'cloud': ['M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z'],
-        'server': ['M2 4h20v6H2z', 'M2 14h20v6H2z', 'M6 7h.01', 'M6 17h.01'],
-        'terminal': ['M4 17l6-6-6-6', 'M12 19h8'],
-        'code': ['M16 18l6-6-6-6', 'M8 6l-6 6 6 6'],
-        'game': ['M6 12h4', 'M8 10v4', 'M15 13h.01', 'M18 11h.01', 'M4 8h16a2 2 0 0 1 2 2v6a3 3 0 0 1-5 2l-2-2H9l-2 2a3 3 0 0 1-5-2v-6a2 2 0 0 1 2-2z'],
-        'music': ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+        // WiFi / Devices (6)
+        'wifi': ['M5 12.55a11 11 0 0 1 14.08 0', 'M1.42 9a16 16 0 0 1 21.16 0', 'M8.53 16.11a6 6 0 0 1 6.95 0', 'M12 20h.01'],
+        'router': ['M3 14h18v6H3z', 'M7 14V7', 'M17 14V7', 'M4.5 5a4 4 0 0 1 5 0', 'M14.5 5a4 4 0 0 1 5 0', 'M7 17h.01', 'M11 17h.01'],
+        'phone': ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z', 'M12 18h.01'],
+        'laptop': ['M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1z', 'M2 19h20'],
+        'tv': ['M3 7h18v11H3z', 'M8 21h8', 'M12 18v3', 'M9 3l3 4 3-4'],
         'camera': ['M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z', 'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
-        'video': ['M23 7l-7 5 7 5V7z', 'M1 5h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H1z'],
-        'shopping': ['M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0'],
-        'travel': ['M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z', 'M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
-        'flight': ['M22 2L11 13', 'M22 2l-7 20-4-9-9-4 20-7z'],
-        'home': ['M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M9 22V12h6v10'],
+        // Other (13)
         'work': ['M2 7h20v14H2z', 'M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2'],
+        'cloud': ['M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z'],
+        'shopping': ['M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0'],
+        'game': ['M6 12h4', 'M8 10v4', 'M15 13h.01', 'M18 11h.01', 'M4 8h16a2 2 0 0 1 2 2v6a3 3 0 0 1-5 2l-2-2H9l-2 2a3 3 0 0 1-5-2v-6a2 2 0 0 1 2-2z'],
+        'education': ['M2 9l10-5 10 5-10 5-10-5z', 'M6 11.5V16c0 1.8 2.7 3 6 3s6-1.2 6-3v-4.5', 'M22 9v6'],
         'health': ['M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z'],
-        'book': ['M4 19.5A2.5 2.5 0 0 1 6.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'],
+        'travel': ['M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z', 'M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+        'key': ['M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'],
+        'lock': ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z', 'M7 11V7a5 5 0 0 1 10 0v4'],
+        'note': ['M4 3h12l4 4v14H4z', 'M16 3v4h4', 'M8 12h8', 'M8 16h5'],
+        'id_card': ['M3 5h18v14H3z', 'M8 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M5 16c.8-1.5 2.2-2 3-2s2.2.5 3 2', 'M14 10h4', 'M14 14h4'],
         'star': ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z'],
+        'folder': ['M3 5h6l2 2h10v12H3z'],
+        // Category Aliases & UI Icons
+        'WiFi': ['M5 12.55a11 11 0 0 1 14.08 0', 'M1.42 9a16 16 0 0 1 21.16 0', 'M8.53 16.11a6 6 0 0 1 6.95 0', 'M12 20h.01'],
+        'Bank': ['M3 21h18', 'M3 10h18', 'M5 6l7-3 7 3', 'M4 10v11', 'M20 10v11', 'M8 14v3', 'M12 14v3', 'M16 14v3'],
+        'Email': ['M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z', 'M22 6l-10 7L2 6'],
+        'Social Media': ['M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M23 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
+        'Other': ['M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'],
+        'shield': ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
+        'book': ['M4 19.5A2.5 2.5 0 0 1 6.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'],
         'star-filled': ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z'],
         'eye': ['M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
         'eye-off': ['M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94', 'M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19', 'M1 1l22 22'],
@@ -2041,34 +2216,54 @@
         'chevron-right': ['M9 18l6-6-6-6'],
         'check': ['M20 6L9 17l-5-5'],
         'keyboard': ['M2 6h20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', 'M6 10h.01', 'M10 10h.01', 'M14 10h.01', 'M18 10h.01', 'M7 14h10'],
-        'transfer': ['M17 1l4 4-4 4', 'M3 11V9a4 4 0 0 1 4-4h14', 'M7 23l-4-4 4-4', 'M21 13v2a4 4 0 0 1-4 4H3']
+        'transfer': ['M17 1l4 4-4 4', 'M3 11V9a4 4 0 0 1 4-4h14', 'M7 23l-4-4 4-4', 'M21 13v2a4 4 0 0 1-4 4H3'],
+        'shift': ['M12 4l7 7h-4v8H9v-8H5l7-7z'],
+        'backspace': ['M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z', 'M17 9l-6 6', 'M11 9l6 6']
       };
 
       const AUTO_ICON_RULES = [
-        { re: /(gmail|proton|outlook|yahoo|icloud|mail)/i, icon: 'mail' },
-        { re: /(google|youtube\.com\/account)/i, icon: 'google' },
-        { re: /(apple|icloud\.com)/i, icon: 'apple' },
-        { re: /(microsoft|office|azure|live\.com)/i, icon: 'microsoft' },
+        { re: /(gmail)/i, icon: 'gmail' },
+        { re: /(outlook|hotmail|live\.com)/i, icon: 'outlook' },
+        { re: /(yahoo)/i, icon: 'yahoo' },
+        { re: /(google)/i, icon: 'google' },
+        { re: /(apple|icloud)/i, icon: 'apple' },
+        { re: /(microsoft|office|azure)/i, icon: 'microsoft' },
         { re: /(facebook|fb\.com|meta)/i, icon: 'facebook' },
         { re: /(instagram|insta)/i, icon: 'instagram' },
+        { re: /(whatsapp)/i, icon: 'whatsapp' },
+        { re: /(telegram|t\.me)/i, icon: 'telegram' },
         { re: /(\bx\.com\b|twitter)/i, icon: 'x' },
-        { re: /(linkedin)/i, icon: 'linkedin' },
-        { re: /(github|gitlab)/i, icon: 'github' },
-        { re: /(youtube|youtu\.be)/i, icon: 'youtube' },
         { re: /(tiktok)/i, icon: 'tiktok' },
+        { re: /(youtube|youtu\.be)/i, icon: 'youtube' },
+        { re: /(linkedin)/i, icon: 'linkedin' },
+        { re: /(snapchat)/i, icon: 'snapchat' },
         { re: /(discord)/i, icon: 'discord' },
         { re: /(reddit)/i, icon: 'reddit' },
-        { re: /(spotify)/i, icon: 'spotify' },
-        { re: /(netflix|hulu|disney)/i, icon: 'netflix' },
-        { re: /(amazon|aws)/i, icon: 'amazon' },
+        { re: /(pinterest)/i, icon: 'pinterest' },
+        { re: /(bkash)/i, icon: 'bkash' },
+        { re: /(nagad)/i, icon: 'nagad' },
+        { re: /(rocket|dbbl)/i, icon: 'rocket' },
         { re: /(paypal)/i, icon: 'paypal' },
-        { re: /(stripe)/i, icon: 'stripe' },
         { re: /(coinbase|binance|kraken|bitcoin|crypto)/i, icon: 'crypto' },
         { re: /(visa|mastercard|amex|credit|debit|card)/i, icon: 'card' },
+        { re: /(wallet)/i, icon: 'wallet' },
         { re: /(bank|chase|wells|citi|hsbc|capital\s*one|barclays)/i, icon: 'bank' },
-        { re: /(wifi|router|ssid|netgear|tplink|asus)/i, icon: 'wifi' },
+        { re: /(router|tplink|tp-link|netgear|mikrotik|asus|gateway)/i, icon: 'router' },
+        { re: /(wifi|ssid|hotspot)/i, icon: 'wifi' },
+        { re: /(phone|mobile|sim)/i, icon: 'phone' },
+        { re: /(laptop|macbook|pc|desktop)/i, icon: 'laptop' },
+        { re: /(smart\s*tv|netflix|hulu|disney|tv)/i, icon: 'tv' },
+        { re: /(camera|cctv|ring)/i, icon: 'camera' },
+        { re: /(work|slack|jira|company|office)/i, icon: 'work' },
+        { re: /(cloud|dropbox|drive|aws|icloud|onedrive)/i, icon: 'cloud' },
+        { re: /(amazon|shop|store|ebay|daraz|shopping)/i, icon: 'shopping' },
         { re: /(steam|playstation|xbox|nintendo|epic|game)/i, icon: 'game' },
-        { re: /(flight|airline|delta|united|airbnb|hotel|travel)/i, icon: 'travel' }
+        { re: /(school|university|edu|coursera|udemy|study)/i, icon: 'education' },
+        { re: /(health|clinic|hospital|medical|fitness)/i, icon: 'health' },
+        { re: /(flight|airline|delta|united|airbnb|hotel|travel)/i, icon: 'travel' },
+        { re: /(passport|nid|national\s*id|license|id\s*card)/i, icon: 'id_card' },
+        { re: /(note|memo)/i, icon: 'note' },
+        { re: /(folder|archive)/i, icon: 'folder' }
       ];
 
       function resolveEntryIconName(entry) {
@@ -2092,7 +2287,7 @@
         svg.setAttribute('viewBox', '0 0 24 24');
         svg.setAttribute('fill', name === 'star-filled' ? 'currentColor' : 'none');
         svg.setAttribute('stroke', 'currentColor');
-        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-width', '1.8');
         svg.setAttribute('stroke-linecap', 'round');
         svg.setAttribute('stroke-linejoin', 'round');
         svg.setAttribute('aria-hidden', 'true');
@@ -2103,6 +2298,88 @@
           p.setAttribute('d', list[i]);
           svg.appendChild(p);
         }
+        return svg;
+      }
+
+      let emblemUidCounter = 0;
+      function createNoirEmblemSvg(size) {
+        const s = size || 44;
+        const svgNS = 'http://www.w3.org/2000/svg';
+        emblemUidCounter += 1;
+        const uid = 'ng' + emblemUidCounter;
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('width', String(s));
+        svg.setAttribute('height', String(s));
+        svg.setAttribute('viewBox', '0 0 64 64');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.style.position = 'relative';
+        svg.style.zIndex = '2';
+
+        const defs = document.createElementNS(svgNS, 'defs');
+        const grad = document.createElementNS(svgNS, 'linearGradient');
+        grad.setAttribute('id', uid);
+        grad.setAttribute('x1', '8');
+        grad.setAttribute('y1', '8');
+        grad.setAttribute('x2', '56');
+        grad.setAttribute('y2', '56');
+        grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+        const stops = [
+          { off: '0%', col: '#fbf0c6' },
+          { off: '52%', col: '#d4af37' },
+          { off: '100%', col: '#9c7a1b' }
+        ];
+        for (let i = 0; i < stops.length; i++) {
+          const st = document.createElementNS(svgNS, 'stop');
+          st.setAttribute('offset', stops[i].off);
+          st.setAttribute('stop-color', stops[i].col);
+          grad.appendChild(st);
+        }
+        defs.appendChild(grad);
+        svg.appendChild(defs);
+
+        const outer = document.createElementNS(svgNS, 'circle');
+        outer.setAttribute('cx', '32');
+        outer.setAttribute('cy', '32');
+        outer.setAttribute('r', '26');
+        outer.setAttribute('stroke', 'url(#' + uid + ')');
+        outer.setAttribute('stroke-width', '2');
+        svg.appendChild(outer);
+
+        const dial = document.createElementNS(svgNS, 'circle');
+        dial.setAttribute('cx', '32');
+        dial.setAttribute('cy', '32');
+        dial.setAttribute('r', '21');
+        dial.setAttribute('stroke', 'url(#' + uid + ')');
+        dial.setAttribute('stroke-width', '1');
+        dial.setAttribute('stroke-dasharray', '3 3');
+        dial.setAttribute('opacity', '0.72');
+        svg.appendChild(dial);
+
+        const nPath = document.createElementNS(svgNS, 'path');
+        nPath.setAttribute('d', 'M22 43V21l20 22V21');
+        nPath.setAttribute('stroke', 'url(#' + uid + ')');
+        nPath.setAttribute('stroke-width', '3.8');
+        nPath.setAttribute('stroke-linecap', 'round');
+        nPath.setAttribute('stroke-linejoin', 'round');
+        svg.appendChild(nPath);
+
+        const hub = document.createElementNS(svgNS, 'circle');
+        hub.setAttribute('cx', '32');
+        hub.setAttribute('cy', '32');
+        hub.setAttribute('r', '4');
+        hub.setAttribute('fill', '#061c14');
+        hub.setAttribute('stroke', 'url(#' + uid + ')');
+        hub.setAttribute('stroke-width', '1.8');
+        svg.appendChild(hub);
+
+        const slot = document.createElementNS(svgNS, 'path');
+        slot.setAttribute('d', 'M32 36v4.5');
+        slot.setAttribute('stroke', 'url(#' + uid + ')');
+        slot.setAttribute('stroke-width', '1.8');
+        slot.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(slot);
+
         return svg;
       }
 
@@ -2147,6 +2424,8 @@
       function renderSecureKeyboard() {
         const root = document.getElementById('secure-keyboard');
         if (!root || !runtime.activeKbdInput) return;
+        if (runtime.kbdCloseTimer) { clearTimeout(runtime.kbdCloseTimer); runtime.kbdCloseTimer = null; }
+        root.classList.remove('closing');
         root.innerHTML = '';
 
         const input = runtime.activeKbdInput;
@@ -2154,29 +2433,38 @@
         const rows = runtime.kbdLayout === '123' ? KBD_SYM_ROWS : KBD_EN_ROWS;
 
         const bar = el('div', { className: 'kbd-toolbar' }, [
-          el('span', { textContent: 'NOIR SECURE KEYBOARD • NO OS LOGGING' }),
+          el('span', { textContent: 'NOIR VAULT • SECURE' }),
           el('button', {
-            type: 'button', className: 'btn-ghost', style: 'min-height:28px;padding:2px 8px;font-size:12px;',
-            textContent: isShown ? 'Hide' : 'Show',
+            type: 'button', className: 'btn-ghost', style: 'min-height:28px;padding:2px 8px;',
+            'aria-label': isShown ? 'Hide secret' : 'Show secret',
+            'data-tooltip': isShown ? 'Hide' : 'Show',
             onPointerdown: function (e) { e.preventDefault(); },
             onClick: function () {
               input.type = input.type === 'password' ? 'text' : 'password';
               dispatchInputUpdate(input);
               renderSecureKeyboard();
             }
-          })
+          }, createSvgIcon(isShown ? 'eye-off' : 'eye', 16))
         ]);
         root.appendChild(bar);
+
+        const rowsWrap = el('div', {
+          className: 'kbd-rows-wrap' + (runtime.kbdAnimateSwap ? ' crossfade' : '')
+        });
+        runtime.kbdAnimateSwap = false;
 
         for (let r = 0; r < rows.length; r++) {
           const rowEl = el('div', { className: 'kbd-row' });
           for (let c = 0; c < rows[r].length; c++) {
             const code = rows[r][c];
             if (code === 'SHIFT') {
-              const label = runtime.kbdLayout === '123' ? '123' : (runtime.kbdShift ? 'SHIFT' : 'Shift');
+              const shiftChildren = runtime.kbdLayout === '123'
+                ? [el('span', { textContent: '123' })]
+                : [createSvgIcon('shift', 16)];
               rowEl.appendChild(el('button', {
                 type: 'button', className: 'kbd-key kbd-fn',
-                textContent: label,
+                'aria-label': runtime.kbdLayout === '123' ? 'Symbols' : (runtime.kbdShift ? 'Shift on' : 'Shift off'),
+                style: (runtime.kbdLayout === 'en' && runtime.kbdShift) ? 'border-color:var(--gold);background:rgba(212,175,55,0.2);' : '',
                 onPointerdown: function (e) { e.preventDefault(); },
                 onClick: function () {
                   if (runtime.kbdLayout === 'en') {
@@ -2184,15 +2472,14 @@
                     renderSecureKeyboard();
                   }
                 }
-              }));
+              }, shiftChildren));
             } else if (code === 'BKSP') {
               rowEl.appendChild(el('button', {
                 type: 'button', className: 'kbd-key kbd-fn',
-                textContent: 'DEL',
                 'aria-label': 'Backspace',
                 onPointerdown: function (e) { e.preventDefault(); },
                 onClick: backspaceKbdChar
-              }));
+              }, createSvgIcon('backspace', 16)));
             } else {
               const outChar = (runtime.kbdLayout === 'en' && runtime.kbdShift) ? code.toUpperCase() : code;
               rowEl.appendChild(el('button', {
@@ -2203,16 +2490,17 @@
               }));
             }
           }
-          root.appendChild(rowEl);
+          rowsWrap.appendChild(rowEl);
         }
 
-        root.appendChild(el('div', { className: 'kbd-row' }, [
+        rowsWrap.appendChild(el('div', { className: 'kbd-row' }, [
           el('button', {
             type: 'button', className: 'kbd-key kbd-fn',
             textContent: runtime.kbdLayout === 'en' ? '123' : 'EN',
             onPointerdown: function (e) { e.preventDefault(); },
             onClick: function () {
               runtime.kbdLayout = runtime.kbdLayout === 'en' ? '123' : 'en';
+              runtime.kbdAnimateSwap = true;
               renderSecureKeyboard();
             }
           }),
@@ -2226,33 +2514,48 @@
             type: 'button', className: 'kbd-key kbd-done',
             textContent: 'Done',
             onPointerdown: function (e) { e.preventDefault(); },
-            onClick: function () { hideSecureKeyboard(); }
+            onClick: function () { hideSecureKeyboard(false); }
           })
         ]));
+        root.appendChild(rowsWrap);
       }
 
       function openSecureKeyboardFor(inputEl) {
         if (!getActiveSettings().secureKeyboard) return;
+        if (runtime.kbdCloseTimer) { clearTimeout(runtime.kbdCloseTimer); runtime.kbdCloseTimer = null; }
         runtime.activeKbdInput = inputEl;
         runtime.kbdLayout = 'en';
         runtime.kbdShift = false;
+        runtime.kbdAnimateSwap = false;
         const root = document.getElementById('secure-keyboard');
+        root.classList.remove('closing');
         root.classList.remove('hidden');
         document.body.classList.add('kbd-open');
         renderSecureKeyboard();
       }
 
-      function hideSecureKeyboard() {
-        const wasOpen = Boolean(runtime.activeKbdInput);
+      function hideSecureKeyboard(immediate) {
+        const root = document.getElementById('secure-keyboard');
+        const wasOpen = Boolean(runtime.activeKbdInput) || Boolean(root && !root.classList.contains('hidden'));
         runtime.activeKbdInput = null;
         runtime.kbdLayout = 'en';
         runtime.kbdShift = false;
-        const root = document.getElementById('secure-keyboard');
-        if (root) {
+        if (runtime.kbdCloseTimer) { clearTimeout(runtime.kbdCloseTimer); runtime.kbdCloseTimer = null; }
+        document.body.classList.remove('kbd-open');
+        if (!root) return wasOpen;
+        if (immediate || !wasOpen || getActiveSettings().animations === 'off') {
+          root.classList.remove('closing');
           root.classList.add('hidden');
           root.innerHTML = '';
+        } else {
+          root.classList.add('closing');
+          runtime.kbdCloseTimer = setTimeout(function () {
+            runtime.kbdCloseTimer = null;
+            root.classList.remove('closing');
+            root.classList.add('hidden');
+            root.innerHTML = '';
+          }, 180);
         }
-        document.body.classList.remove('kbd-open');
         return wasOpen;
       }
 
@@ -2262,6 +2565,9 @@
         input.setAttribute('autocorrect', 'off');
         input.setAttribute('autocapitalize', 'off');
         input.setAttribute('spellcheck', 'false');
+        input.setAttribute('data-lpignore', 'true');
+        input.setAttribute('data-1p-ignore', 'true');
+        input.setAttribute('aria-autocomplete', 'none');
 
         if (useSecure) {
           input.setAttribute('inputmode', 'none');
@@ -2384,7 +2690,7 @@
       }
 
       function clearAllSecretDomNodes() {
-        hideSecureKeyboard();
+        hideSecureKeyboard(true);
         const inputs = document.querySelectorAll('input, textarea');
         for (let i = 0; i < inputs.length; i++) inputs[i].value = '';
         runtime.generatorOpts.current = '';
@@ -2425,16 +2731,33 @@
         }, delaySec * 1000);
       }
 
+      function tryDeferredBiometricOnFocus() {
+        if (document.hidden || !runtime.locked || !runtime.pendingBioOnFocus || runtime.modalOpen) return;
+        runtime.pendingBioOnFocus = false;
+        if (typeof window.__triggerBioOnFocus === 'function') {
+          setTimeout(function () {
+            if (runtime.locked && !runtime.modalOpen && !document.hidden && typeof window.__triggerBioOnFocus === 'function') {
+              window.__triggerBioOnFocus();
+            }
+          }, 180);
+        }
+      }
+
       function setupLifecycleListeners() {
         document.addEventListener('visibilitychange', function () {
           document.body.classList.toggle('tab-hidden', document.hidden);
           if (document.hidden) {
             scheduleLockOnLeave('Vault locked when backgrounded.');
-          } else if (runtime.lockDelayTimer) {
-            clearTimeout(runtime.lockDelayTimer);
-            runtime.lockDelayTimer = null;
+          } else {
+            if (runtime.lockDelayTimer) {
+              clearTimeout(runtime.lockDelayTimer);
+              runtime.lockDelayTimer = null;
+            }
+            tryDeferredBiometricOnFocus();
           }
         });
+
+        window.addEventListener('focus', tryDeferredBiometricOnFocus);
 
         window.addEventListener('pagehide', function () {
           scheduleLockOnLeave('Vault locked on screen/app change.');
@@ -2444,6 +2767,19 @@
           const y = window.scrollY || document.documentElement.scrollTop || 0;
           const topbar = document.getElementById('topbar');
           if (topbar) topbar.classList.toggle('compact', y > 18);
+
+          const largeTitle = document.querySelector('#main-area .ios-large-title-wrap');
+          if (largeTitle) largeTitle.classList.toggle('scrolled', !runtime.locked && y > 36);
+
+          const dockedTitle = document.getElementById('topbar-scrolled-title');
+          if (dockedTitle) {
+            if (!runtime.locked && y > 36) {
+              dockedTitle.textContent = runtime.activeTab === 'generator' ? 'Generator' : (runtime.activeTab === 'settings' ? 'Settings' : 'Vault');
+              dockedTitle.classList.remove('hidden');
+            } else {
+              dockedTitle.classList.add('hidden');
+            }
+          }
 
           if (!runtime.locked && runtime.activeTab === 'vault') {
             const searchWrap = document.getElementById('vault-search-collapse');
@@ -2459,6 +2795,22 @@
           }
           runtime.lastScrollY = y;
         }, { passive: true });
+
+        let pullStartY = 0;
+        const mainEl = document.getElementById('main-area');
+        if (mainEl) {
+          mainEl.addEventListener('touchstart', function (e) {
+            if (e.touches.length === 1) pullStartY = e.touches[0].clientY;
+          }, { passive: true });
+          mainEl.addEventListener('touchmove', function (e) {
+            if (e.touches.length !== 1 || runtime.locked || runtime.activeTab !== 'vault') return;
+            if ((window.scrollY || 0) <= 2 && (e.touches[0].clientY - pullStartY) > 28 && runtime.searchCollapsed) {
+              runtime.searchCollapsed = false;
+              const sw = document.getElementById('vault-search-collapse');
+              if (sw) sw.classList.remove('collapsed');
+            }
+          }, { passive: true });
+        }
       }
 
       function pushHistoryStep(tag) {
@@ -2645,7 +2997,7 @@
       }
 
       function openModal(titleText, bodyNode, footerNodes, opts) {
-        hideSecureKeyboard();
+        hideSecureKeyboard(true);
         const root = document.getElementById('modal-root');
         root.innerHTML = '';
         root.className = 'modal-backdrop';
@@ -2658,11 +3010,16 @@
           else closeModal();
         }
 
+        const defaultBack = runtime.locked
+          ? 'Back'
+          : (runtime.activeTab === 'generator' ? 'Generator' : (runtime.activeTab === 'settings' ? 'Settings' : 'Vault'));
+        const backLabel = (opts && opts.backLabel) || defaultBack;
+
         const prevBtn = el('button', {
           type: 'button', className: 'btn-ghost',
-          'aria-label': 'Previous', 'data-tooltip': 'Back',
+          'aria-label': backLabel, 'data-tooltip': backLabel,
           onClick: attemptClose
-        }, [createSvgIcon('chevron-left', 18), el('span', { textContent: 'Previous' })]);
+        }, [createSvgIcon('chevron-left', 18), el('span', { textContent: backLabel })]);
 
         const closeBtn = el('button', {
           type: 'button', className: 'btn-icon',
@@ -2684,7 +3041,7 @@
       }
 
       function closeModal(silent) {
-        hideSecureKeyboard();
+        hideSecureKeyboard(true);
         runtime.dirtyFormGuard = null;
         const root = document.getElementById('modal-root');
         if (!root) return;
@@ -2721,9 +3078,7 @@
         const s = getActiveSettings();
         if (s.animations === 'off') return;
         const ov = el('div', { className: 'unlock-overlay' }, [
-          el('div', { className: 'vault-emblem' }, [
-            el('span', { style: 'font-size:30px;font-weight:800;color:var(--gold-bright);', textContent: 'N' })
-          ])
+          el('div', { className: 'vault-emblem' }, [createNoirEmblemSvg(44)])
         ]);
         document.body.appendChild(ov);
         setTimeout(function () {
@@ -2732,7 +3087,7 @@
       }
 
       function enterDemoMode() {
-        hideSecureKeyboard();
+        hideSecureKeyboard(true);
         const now = Date.now();
         const oldDays = 210 * 24 * 60 * 60 * 1000;
         runtime.demoMode = true;
@@ -2827,9 +3182,7 @@
 
       function buildAuthHero(subtitleText) {
         return el('div', { className: 'auth-hero' }, [
-          el('div', { className: 'vault-emblem' }, [
-            el('span', { style: 'font-size:32px;font-weight:800;color:var(--gold-bright);position:relative;z-index:2;', textContent: 'N' })
-          ]),
+          el('div', { className: 'vault-emblem' }, [createNoirEmblemSvg(44)]),
           el('h1', { className: 'noir-title-lock', textContent: 'NOIR VAULT' }),
           el('p', { style: 'margin:0;font-size:13px;color:var(--text-muted);', textContent: subtitleText })
         ]);
@@ -2965,8 +3318,9 @@
         ]));
       }
 
-      async function completeUnlockFlow(key, envelope, rawDecrypted) {
+      async function completeUnlockFlow(key, envelope, rawDecrypted, usedMasterFallback) {
         const migrated = migrate(rawDecrypted, envelope.version);
+        const priorBioFailures = runtime.biometricFailedAttempts;
         runtime.key = key;
         runtime.saltB64 = envelope.salt;
         runtime.iterations = envelope.kdf.iterations;
@@ -2979,8 +3333,20 @@
           await saveEncryptedVault(key, envelope.salt, envelope.kdf.iterations, migrated.vaultData, true);
         }
 
+        let needsBioReregister = false;
+        if (usedMasterFallback && CAPABILITIES.canBiometric) {
+          const bioMeta = getBiometricMeta();
+          if (priorBioFailures > 0) {
+            needsBioReregister = Boolean(bioMeta);
+          } else if (bioMeta && bioMeta.mode === 'idb') {
+            const devKey = await loadIdbDeviceWrapKey().catch(function () { return null; });
+            if (!devKey) needsBioReregister = true;
+          }
+        }
+
         runtime.demoMode = false;
         runtime.locked = false;
+        runtime.pendingBioOnFocus = false;
         runtime.failedAttempts = 0;
         runtime.biometricFailedAttempts = 0;
         runtime.lockoutUntil = 0;
@@ -2990,6 +3356,19 @@
         renderApp();
         if (migrated.needsMigrationSave) {
           showToast('Upgraded vault safely to v' + APP_VERSION, 2800);
+        }
+        if (needsBioReregister) {
+          setTimeout(function () {
+            if (!runtime.locked && !runtime.modalOpen) {
+              showConfirmModal(
+                'Biometric Needs Re-registration',
+                'You unlocked with your master password while biometric failed or its device key was missing. Re-register biometric now?',
+                'Re-register',
+                false,
+                openBiometricToggleModal
+              );
+            }
+          }, 680);
         }
       }
 
@@ -3120,7 +3499,7 @@
             const rawDecrypted = await decryptPayload(key, envelope.iv, envelope.ciphertext);
             pwdField.input.value = '';
             syncLoginDots();
-            await completeUnlockFlow(key, envelope, rawDecrypted);
+            await completeUnlockFlow(key, envelope, rawDecrypted, bioAvailable);
           } catch (_err) {
             pwdField.input.value = '';
             syncLoginDots();
@@ -3151,13 +3530,18 @@
         async function triggerBioUnlock() {
           if (!bioAvailable) return;
           errorBox.classList.add('hidden');
+          const fallbackTimer = setTimeout(function () {
+            if (runtime.locked) useMasterFadeBtn.classList.remove('hidden');
+          }, 1500);
           try {
             const key = await unlockVaultWithBiometric();
+            clearTimeout(fallbackTimer);
             const envelope = loadStoredEnvelope();
             if (!envelope) { renderSetupScreen(); return; }
             const rawDecrypted = await decryptPayload(key, envelope.iv, envelope.ciphertext);
-            await completeUnlockFlow(key, envelope, rawDecrypted);
+            await completeUnlockFlow(key, envelope, rawDecrypted, false);
           } catch (_err) {
+            clearTimeout(fallbackTimer);
             runtime.biometricFailedAttempts += 1;
             if (runtime.biometricFailedAttempts >= 5) {
               errorBox.textContent = 'Biometric failed 5 times. Enter your master password to recover and re-register.';
@@ -3193,11 +3577,22 @@
         ]));
 
         if (bioAvailable && runtime.biometricFailedAttempts === 0) {
-          setTimeout(function () {
-            if (runtime.locked && !runtime.modalOpen) {
-              triggerBioUnlock();
-            }
-          }, 180);
+          window.__triggerBioOnFocus = triggerBioUnlock;
+          if (document.hidden) {
+            runtime.pendingBioOnFocus = true;
+          } else {
+            runtime.pendingBioOnFocus = false;
+            setTimeout(function () {
+              if (runtime.locked && !runtime.modalOpen && !document.hidden) {
+                triggerBioUnlock();
+              } else if (runtime.locked && document.hidden) {
+                runtime.pendingBioOnFocus = true;
+              }
+            }, 180);
+          }
+        } else {
+          window.__triggerBioOnFocus = null;
+          runtime.pendingBioOnFocus = false;
         }
       }
 
@@ -3237,7 +3632,7 @@
         const usage = runtime.vaultData.usage || defaultUsage();
         const ignored = usage.ignoredTips || {};
         const checklist = usage.checklist || {};
-        const isNewUser = (usage.actionsCount || 0) < 8 || entries.length < 3;
+        const isNewUser = (Date.now() - (usage.firstUsedAt || Date.now()) < 7 * 86400000) || (usage.actionsCount || 0) < 20 || entries.length < 3;
         const maxCards = isNewUser ? 4 : 2;
         const stack = el('div', { className: 'smart-stack' });
         let cardsAdded = 0;
@@ -3258,10 +3653,22 @@
             const card = el('div', { className: 'smart-card' }, [
               el('div', { className: 'smart-row' }, [
                 el('span', { style: 'font-size:13px;font-weight:800;color:var(--gold-bright);', textContent: 'Getting Started Checklist' }),
-                el('button', {
-                  type: 'button', className: 'btn-ghost', style: 'min-height:28px;font-size:12px;',
-                  textContent: 'Skip', onClick: function () { dismissSmartTip('checklist'); }
-                })
+                el('div', { style: 'display:flex;gap:4px;align-items:center;' }, [
+                  el('button', {
+                    type: 'button', className: 'btn-ghost', style: 'min-height:28px;font-size:12px;',
+                    textContent: 'Hide', onClick: function () { dismissSmartTip('checklist'); }
+                  }),
+                  el('button', {
+                    type: 'button', className: 'btn-ghost', style: 'min-height:28px;font-size:12px;color:var(--text-muted);',
+                    textContent: 'Skip all', onClick: function () {
+                      ignored['checklist'] = 99;
+                      s.newUserTips = false;
+                      saveLocalUiPrefs(s);
+                      persistVaultChanges(false);
+                      renderUnlockedContent();
+                    }
+                  })
+                ])
               ])
             ].concat(steps.map(function (st) {
               return el('div', { className: 'checklist-item' }, [
@@ -3302,9 +3709,12 @@
         // 3. Rule-based Security & Maintenance Suggestions
         const now = Date.now();
         const sixMonthsMs = OLD_PASSWORD_DAYS * 24 * 60 * 60 * 1000;
+        const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
         const weakEntries = entries.filter(function (e) { return e.password && evaluatePasswordStrength(e.password).isWeak; });
         const reusedEntries = entries.filter(function (e) { return e.password && reusedSet.has(e.password); });
         const oldEntries = entries.filter(function (e) { return e.password && (now - (e.updatedAt || e.createdAt)) > sixMonthsMs; });
+        const freqUnstarred = entries.find(function (e) { return !e.favorite && (e.copyCount || 0) >= 3; });
+        const backupOverdue = entries.length > 0 && (now - (usage.lastBackupAt || usage.firstUsedAt || now)) > thirtyDaysMs;
 
         const candidates = [];
         if (CAPABILITIES.canBiometric && !getBiometricMeta() && !runtime.demoMode && (ignored['bio_nudge'] || 0) < 3) {
@@ -3343,13 +3753,39 @@
             onCta: function () { openEntryDetailModal(oldEntries[0].id); }
           });
         }
-        if ((runtime.vaultData.changesSinceBackup || 0) >= BACKUP_REMINDER_CHANGES && (ignored['backup_due'] || 0) < 3) {
+        if (freqUnstarred && (ignored['pin_frequent'] || 0) < 3) {
+          candidates.push({
+            id: 'pin_frequent',
+            title: 'Pin Frequent Entry',
+            text: 'You copied "' + freqUnstarred.title + '" ' + freqUnstarred.copyCount + ' times. Star it to keep it at the top.',
+            cta: 'Star Now',
+            onCta: async function () {
+              freqUnstarred.favorite = true;
+              freqUnstarred.updatedAt = Date.now();
+              await persistVaultChanges(true);
+              renderUnlockedContent();
+              showToast('Starred "' + freqUnstarred.title + '"', 2000);
+            }
+          });
+        }
+        if (((runtime.vaultData.changesSinceBackup || 0) >= BACKUP_REMINDER_CHANGES || backupOverdue) && (ignored['backup_due'] || 0) < 3) {
           candidates.push({
             id: 'backup_due',
-            title: 'Encrypted Backup Recommended',
-            text: runtime.vaultData.changesSinceBackup + ' changes made since your last encrypted backup.',
+            title: backupOverdue ? 'Backup Overdue (>30 Days)' : 'Encrypted Backup Recommended',
+            text: backupOverdue
+              ? 'Save a fresh encrypted .json backup so your entries stay safe.'
+              : (runtime.vaultData.changesSinceBackup + ' changes made since your last encrypted backup.'),
             cta: 'Save Backup',
             onCta: handleExportBackup
+          });
+        }
+        if (entries.length >= 3 && !usage.lastTransferAt && (ignored['transfer_tip'] || 0) < 3) {
+          candidates.push({
+            id: 'transfer_tip',
+            title: 'Create a Transfer Backup',
+            text: 'Keep an encrypted transfer copy ready in case you switch phones.',
+            cta: 'Transfer File',
+            onCta: handleTransferExport
           });
         }
 
@@ -3395,7 +3831,7 @@
 
       async function persistVaultChanges(incrementChangeCount) {
         if (!runtime.vaultData) return false;
-        if (runtime.vaultData.usage) {
+        if (runtime.vaultData.usage && getActiveSettings().smartSuggestions !== false) {
           runtime.vaultData.usage.actionsCount = (runtime.vaultData.usage.actionsCount || 0) + 1;
         }
         if (runtime.demoMode) return true;
@@ -3575,8 +4011,10 @@
                 renderUnlockedContent();
                 return;
               }
-              item.useCount = (item.useCount || 0) + 1;
-              persistVaultChanges(false);
+              if (getActiveSettings().smartSuggestions !== false) {
+                item.useCount = (item.useCount || 0) + 1;
+                persistVaultChanges(false);
+              }
               openEntryDetailModal(item.id);
             }
           }, [
@@ -3609,8 +4047,11 @@
                   const ok = await verifyBiometricForSensitiveAction(false);
                   if (!ok) { showToast('Biometric verification required', 2200); return; }
                 }
-                item.useCount = (item.useCount || 0) + 1;
-                persistVaultChanges(false);
+                if (getActiveSettings().smartSuggestions !== false) {
+                  item.useCount = (item.useCount || 0) + 1;
+                  item.copyCount = (item.copyCount || 0) + 1;
+                  persistVaultChanges(false);
+                }
                 copyWithAutoClear(item.password, 'Password');
               }
             }, createSvgIcon('copy', 17))
@@ -3683,10 +4124,19 @@
               })
             ];
             if (allEntries.length === 0) {
-              emptyChildren.push(el('button', {
-                type: 'button', className: 'btn-primary', style: 'width:auto;padding:10px 20px;',
-                textContent: '+ Add First Entry', onClick: function () { openEntryFormModal(null); }
-              }));
+              const emptyActions = [
+                el('button', {
+                  type: 'button', className: 'btn-primary', style: 'width:auto;padding:10px 20px;',
+                  textContent: '+ Add First Entry', onClick: function () { openEntryFormModal(null); }
+                })
+              ];
+              if (!runtime.demoMode) {
+                emptyActions.push(el('button', {
+                  type: 'button', className: 'btn-secondary', style: 'padding:10px 16px;',
+                  textContent: 'Try Demo', onClick: enterDemoMode
+                }));
+              }
+              emptyChildren.push(el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;' }, emptyActions));
             }
             listEl.appendChild(el('div', { className: 'empty-state' }, emptyChildren));
             return;
@@ -3805,6 +4255,10 @@
       }
 
       function renderGeneratorTab(container) {
+        container.appendChild(el('button', {
+          type: 'button', className: 'btn-ghost', style: 'align-self:flex-start;padding-left:2px;',
+          onClick: function () { runtime.activeTab = 'vault'; renderUnlockedContent(); }
+        }, [createSvgIcon('chevron-left', 18), el('span', { textContent: 'Vault' })]));
         container.appendChild(el('div', { className: 'ios-large-title-wrap' }, [
           el('h1', { className: 'ios-large-title', textContent: 'Generator' }),
           el('p', { className: 'ios-large-sub', textContent: 'Rejection-sampled Web Crypto CSPRNG' })
@@ -3817,6 +4271,10 @@
         const bioMeta = getBiometricMeta();
         const entryCount = runtime.vaultData ? runtime.vaultData.entries.length : 0;
 
+        container.appendChild(el('button', {
+          type: 'button', className: 'btn-ghost', style: 'align-self:flex-start;padding-left:2px;',
+          onClick: function () { runtime.activeTab = 'vault'; renderUnlockedContent(); }
+        }, [createSvgIcon('chevron-left', 18), el('span', { textContent: 'Vault' })]));
         container.appendChild(el('div', { className: 'ios-large-title-wrap' }, [
           el('h1', { className: 'ios-large-title', textContent: 'Settings' }),
           el('p', { className: 'ios-large-sub', textContent: 'Security, Biometrics, Backups & Display' })
@@ -4030,7 +4488,7 @@
         container.appendChild(el('div', { className: 'ios-group-title', textContent: 'About' }));
         container.appendChild(el('div', { className: 'card' }, [
           el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' }, [
-            el('strong', { style: 'color:var(--gold-bright);', textContent: 'NOIR VAULT v' + APP_VERSION }),
+            el('strong', { style: 'color:var(--gold-bright);', textContent: 'NOIR VAULT v' + APP_VERSION + ' (Build ' + APP_BUILD + ')' }),
             el('span', { className: 'badge badge-accent', textContent: runtime.swStatus })
           ]),
           el('div', { style: 'font-size:12px;color:var(--text-muted);' }, [
@@ -4136,6 +4594,11 @@
             type: 'button', className: 'btn-icon', 'aria-label': 'Copy ' + label, 'data-tooltip': 'Copy',
             onClick: async function () {
               if (isSecret && !(await gateBiometricForSecret())) return;
+              if (getActiveSettings().smartSuggestions !== false) {
+                entry.useCount = (entry.useCount || 0) + 1;
+                entry.copyCount = (entry.copyCount || 0) + 1;
+                persistVaultChanges(false);
+              }
               copyWithAutoClear(value, label);
             }
           }, createSvgIcon('copy', 17)));
@@ -4182,9 +4645,9 @@
           }, [createSvgIcon('pdf', 16), el('span', { textContent: 'Share as PDF' })]),
           el('button', {
             type: 'button', className: 'btn-primary', style: 'width:auto;flex:1;',
-            onClick: function () { openEntryFormModal(entry); }
+            onClick: function () { openEntryFormModal(entry, true); }
           }, [createSvgIcon('edit', 16), el('span', { textContent: 'Edit' })])
-        ]);
+        ], { backLabel: 'Vault' });
       }
 
       function openIconPickerModal(currentIconId, onPick) {
@@ -4193,7 +4656,7 @@
         const searchIn = el('input', { type: 'search', placeholder: 'Search icons...', autocomplete: 'off' });
         const tabsRow = el('div', { className: 'chips-scroll' });
         const gridEl = el('div', { className: 'icon-grid' });
-        const groups = ['All', 'Tech & Web', 'Social', 'Finance', 'Lifestyle'];
+        const groups = ['All', 'Social', 'Email / Google', 'Bank / Payment', 'WiFi / Devices', 'Other'];
 
         function renderTabs() {
           tabsRow.innerHTML = '';
@@ -4234,15 +4697,16 @@
           searchIn, tabsRow, gridEl
         ]), [
           el('button', { type: 'button', className: 'btn-secondary', textContent: 'Cancel', onClick: cancelPicker })
-        ], { onAttemptClose: cancelPicker });
+        ], { onAttemptClose: cancelPicker, backLabel: 'Form' });
       }
 
-      function openEntryFormModal(existingEntry) {
+      function openEntryFormModal(existingEntry, fromDetailFlag) {
         const isEdit = Boolean(existingEntry);
+        const openedFromDetail = Boolean(fromDetailFlag || (existingEntry && existingEntry.__fromDetail));
         let selectedCategory = existingEntry ? existingEntry.category : getMostUsedCategory();
         let selectedIcon = existingEntry ? (existingEntry.icon || 'auto') : 'auto';
         let isFavorite = existingEntry ? Boolean(existingEntry.favorite) : false;
-        let isDirty = false;
+        let isDirty = Boolean(existingEntry && existingEntry.__fromIconPicker);
 
         const formWrap = el('div', { style: 'display:flex;flex-direction:column;gap:12px;', id: 'entry-form' });
         const errorBox = el('div', { className: 'alert alert-danger hidden' });
@@ -4269,9 +4733,9 @@
               wifiSecurity: wifiSecSelect.value, acct: bankAcctField.input.value,
               pin: bankPinField.input.value, last4: bankLast4Field.input.value
             };
+            const currentIconBefore = selectedIcon;
             openIconPickerModal(selectedIcon, function (pickedId) {
               selectedIcon = pickedId;
-              isDirty = true;
               const restored = normalizeEntry(Object.assign({}, existingEntry || {}, {
                 title: snap.title, username: snap.username, password: snap.password,
                 url: snap.url, notes: snap.notes, category: selectedCategory,
@@ -4279,7 +4743,10 @@
                 wifiSecurity: snap.wifiSecurity, accountNumber: snap.acct,
                 pin: snap.pin, cardLast4: snap.last4
               }));
-              openEntryFormModal(isEdit ? restored : Object.assign(restored, { __newDraft: true }));
+              restored.__fromDetail = openedFromDetail;
+              restored.__fromIconPicker = isDirty || (pickedId !== currentIconBefore);
+              if (!isEdit || (existingEntry && existingEntry.__newDraft)) restored.__newDraft = true;
+              openEntryFormModal(restored, openedFromDetail);
             });
           }
         }, [
@@ -4425,20 +4892,50 @@
         });
 
         function guardClose() {
-          if (!isDirty) { closeModal(); return; }
-          showConfirmModal(
-            'Unsaved Changes',
-            'Discard your edits or cancel to keep editing?',
-            'Discard',
-            true,
-            function () { closeModal(true); }
-          );
+          if (!isDirty) {
+            if (openedFromDetail && actualEdit) { closeModal(true); openEntryDetailModal(existingEntry.id); }
+            else closeModal();
+            return;
+          }
+          const existingPrompt = document.getElementById('dirty-guard-overlay');
+          if (existingPrompt) return;
+          const overlay = el('div', {
+            id: 'dirty-guard-overlay',
+            style: 'position:fixed;inset:0;z-index:80;background:rgba(2,10,7,0.78);display:flex;align-items:center;justify-content:center;padding:16px;'
+          }, [
+            el('div', { className: 'card card-gold', style: 'max-width:400px;width:100%;' }, [
+              el('h3', { style: 'margin:0;font-size:17px;', textContent: 'Unsaved Changes' }),
+              el('p', { style: 'margin:0;font-size:13px;color:var(--text-muted);', textContent: 'Save your edits, discard them, or cancel to continue editing?' }),
+              el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;' }, [
+                el('button', {
+                  type: 'button', className: 'btn-secondary', textContent: 'Cancel',
+                  onClick: function () { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+                }),
+                el('button', {
+                  type: 'button', className: 'btn-danger', textContent: 'Discard',
+                  onClick: function () {
+                    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                    if (openedFromDetail && actualEdit) { closeModal(true); openEntryDetailModal(existingEntry.id); }
+                    else closeModal(true);
+                  }
+                }),
+                el('button', {
+                  type: 'button', className: 'btn-primary', style: 'width:auto;flex:1;', textContent: 'Save',
+                  onClick: async function () {
+                    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                    await saveForm();
+                  }
+                })
+              ])
+            ])
+          ]);
+          document.body.appendChild(overlay);
         }
 
         openModal(actualEdit ? 'Edit Entry' : 'New Vault Entry', formWrap, [
           el('button', { type: 'button', className: 'btn-secondary', textContent: 'Cancel', onClick: guardClose }),
           saveBtn
-        ], { onAttemptClose: guardClose });
+        ], { onAttemptClose: guardClose, backLabel: openedFromDetail ? 'Details' : 'Vault' });
       }
 
       async function startPdfShareFlow(entriesList) {
@@ -4467,11 +4964,22 @@
           return el('label', { className: 'check-row' }, [cb, el('span', { textContent: labelText })]);
         }
 
+        const usage = runtime.vaultData && runtime.vaultData.usage;
+        const showOneTimeTip = Boolean(getActiveSettings().smartSuggestions !== false && usage && usage.seenTips && !usage.seenTips.pdf_tip);
+        if (showOneTimeTip) {
+          usage.seenTips.pdf_tip = true;
+          persistVaultChanges(false);
+        }
+
         const body = el('div', { style: 'display:flex;flex-direction:column;gap:10px;' }, [
           el('div', { className: 'alert alert-danger' }, [
             createSvgIcon('warn', 18),
             el('span', { textContent: 'This PDF is NOT encrypted. Anyone with the file can read it.' })
           ]),
+          showOneTimeTip ? el('div', { className: 'alert alert-info' }, [
+            createSvgIcon('auto', 18),
+            el('span', { textContent: 'Tip: Leave password and bank fields unchecked when you only need to share usernames or links.' })
+          ]) : null,
           el('p', { style: 'margin:0;font-size:13px;color:var(--text-muted);', textContent: 'Preparing ' + entriesList.length + (entriesList.length === 1 ? ' entry' : ' entries') + '. Select fields to include:' }),
           makeCheck('title', 'Title & Category'),
           makeCheck('username', 'Username / Email & WiFi SSID'),
@@ -4595,7 +5103,7 @@
             style: 'margin:0;font-size:13px;color:var(--text-muted);',
             textContent: isOn
               ? 'Confirm your master password to turn off biometric unlock.'
-              : 'Enter your master password once. Your device will then use WebAuthn PRF (or a local non-extractable device key if PRF is unsupported).'
+              : 'Enter your master password once. Your device will use Hardware PRF, or a Device Key fallback (weaker protection than Hardware PRF) if PRF is unsupported.'
           }),
           el('div', { className: 'field' }, [el('label', { className: 'field-label', textContent: 'Master Password' }), pwdField.row]),
           errorBox
@@ -5013,7 +5521,13 @@
       function renderUnlockedContent() {
         const main = document.getElementById('main-area');
         main.className = 'main-area';
+        void main.offsetWidth;
+        main.className = 'main-area tab-enter';
         main.innerHTML = '';
+
+        const dockedTitle = document.getElementById('topbar-scrolled-title');
+        if (dockedTitle) dockedTitle.classList.add('hidden');
+        try { window.scrollTo(0, 0); } catch (_e) {}
 
         const tabOrder = ['vault', 'generator', 'settings'];
         const navButtons = document.querySelectorAll('#bottom-nav .nav-item');
@@ -5038,12 +5552,16 @@
         const fab = document.getElementById('fab-add');
         const demoBanner = document.getElementById('demo-banner');
         const shell = document.getElementById('app-shell');
+        const dockedTitle = document.getElementById('topbar-scrolled-title');
+        const topbar = document.getElementById('topbar');
 
         demoBanner.classList.toggle('hidden', !runtime.demoMode);
         shell.classList.toggle('demo-active', runtime.demoMode);
         applyPerformanceAndAnimationClasses();
 
         if (!isCryptoSupported() && !runtime.demoMode) {
+          if (dockedTitle) dockedTitle.classList.add('hidden');
+          if (topbar) topbar.classList.remove('compact');
           lockBtn.classList.add('hidden');
           bottomNav.classList.add('hidden');
           fab.classList.add('hidden');
@@ -5052,6 +5570,8 @@
         }
 
         if (runtime.locked && !runtime.demoMode) {
+          if (dockedTitle) dockedTitle.classList.add('hidden');
+          if (topbar) topbar.classList.remove('compact');
           lockBtn.classList.add('hidden');
           bottomNav.classList.add('hidden');
           fab.classList.add('hidden');
@@ -5091,7 +5611,11 @@
         for (let i = 0; i < navItems.length; i++) {
           navItems[i].addEventListener('click', function () {
             if (runtime.locked && !runtime.demoMode) return;
-            runtime.activeTab = this.getAttribute('data-tab');
+            const nextTab = this.getAttribute('data-tab');
+            if (nextTab !== runtime.activeTab && nextTab !== 'vault') {
+              pushHistoryStep('tab-' + nextTab);
+            }
+            runtime.activeTab = nextTab;
             runtime.multiSelectMode = false;
             runtime.selectedIds.clear();
             renderUnlockedContent();
