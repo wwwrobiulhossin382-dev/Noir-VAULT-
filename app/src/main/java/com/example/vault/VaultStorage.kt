@@ -21,7 +21,7 @@ class VaultStorage(context: Context) {
   }
 
   fun wipe() {
-    prefs.edit().remove(KEY_ENVELOPE).commit()
+    prefs.edit().remove(KEY_ENVELOPE).apply()
   }
 
   fun buildBackupFilename(): String {

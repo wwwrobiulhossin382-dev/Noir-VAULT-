@@ -12,9 +12,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.provider.Settings
 import android.util.Base64
 import android.view.ViewGroup
+import android.view.autofill.AutofillManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import android.webkit.ValueCallback
@@ -45,6 +48,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import com.example.autofill.VaultAutofillStore
 import com.example.nativebridge.NoirWidgetProvider
 import com.example.nativebridge.VaultGoogleAuthHelper
 import com.example.nativebridge.VaultHardwareController
@@ -201,12 +205,14 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
+    webView?.onResume()
     hardwareController.setForegroundState(true)
     hardwareController.pushCurrentNetworkState()
   }
 
   override fun onPause() {
     hardwareController.setForegroundState(false)
+    webView?.onPause()
     super.onPause()
   }
 
@@ -288,7 +294,7 @@ class MainActivity : ComponentActivity() {
         builtInZoomControls = false
         displayZoomControls = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          safeBrowsingEnabled = true
+          safeBrowsingEnabled = false
         }
       }
 
@@ -313,6 +319,25 @@ class MainActivity : ComponentActivity() {
             } catch (_: Throwable) {
             }
           }
+        }
+
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+          val parent = view?.parent as? ViewGroup
+          try {
+            view?.removeJavascriptInterface("AndroidBridge")
+            parent?.removeView(view)
+            view?.destroy()
+          } catch (_: Throwable) {
+          }
+          webView = null
+          if (parent != null && !isFinishing && !isDestroyed) {
+            parent.post {
+              if (!isFinishing && !isDestroyed) {
+                parent.addView(createNoirWebView(parent.context))
+              }
+            }
+          }
+          return true
         }
       }
 
@@ -637,6 +662,93 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun refreshNetworkState() = hardwareController.pushCurrentNetworkState()
+
+    @JavascriptInterface
+    fun isAutofillSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    @JavascriptInterface
+    fun isAutofillServiceEnabled(): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+      return try {
+        val afm = getSystemService(AutofillManager::class.java)
+        afm?.hasEnabledAutofillServices() == true
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun openSystemAutofillSettings(): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+      return try {
+        val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
+          data = Uri.parse("package:$packageName")
+        }
+        runOnUiThread { startActivity(intent) }
+        true
+      } catch (_: Throwable) {
+        try {
+          val fallback = Intent(Settings.ACTION_SETTINGS)
+          runOnUiThread { startActivity(fallback) }
+          true
+        } catch (_: Throwable) {
+          false
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun openChromeAutofillSettings(): Boolean {
+      return try {
+        val intent = Intent(Intent.ACTION_APPLICATION_PREFERENCES).apply {
+          addCategory(Intent.CATEGORY_DEFAULT)
+          addCategory(Intent.CATEGORY_APP_BROWSER)
+          addCategory(Intent.CATEGORY_PREFERENCE)
+        }
+        val chooser = Intent.createChooser(intent, "Browser Autofill Settings")
+        runOnUiThread { startActivity(chooser) }
+        true
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun syncAutofillEntries(jsonPayload: String?): Boolean {
+      if (jsonPayload.isNullOrBlank()) return false
+      return VaultAutofillStore.syncEntries(this@MainActivity, jsonPayload)
+    }
+
+    @JavascriptInterface
+    fun clearAutofillEntries() {
+      VaultAutofillStore.clearAll(this@MainActivity)
+    }
+
+    @JavascriptInterface
+    fun lockAutofillSession() {
+      VaultAutofillStore.lockSession()
+    }
+
+    @JavascriptInterface
+    fun setAutofillAuthRequired(required: Boolean) {
+      VaultAutofillStore.setRequireAuthBeforeFill(this@MainActivity, required)
+    }
+
+    @JavascriptInterface
+    fun getAutofillStatusJson(): String {
+      return JSONObject().apply {
+        put("supported", isAutofillSupported())
+        put("enabled", isAutofillServiceEnabled())
+        put("entryCount", VaultAutofillStore.getEntryCount(this@MainActivity))
+        put("pendingSaves", VaultAutofillStore.getPendingSaveCount(this@MainActivity))
+        put("requireAuth", VaultAutofillStore.isRequireAuthBeforeFill(this@MainActivity))
+      }.toString()
+    }
+
+    @JavascriptInterface
+    fun consumePendingAutofillSaves(): String {
+      return VaultAutofillStore.consumePendingSavesJson(this@MainActivity)
+    }
   }
 
   companion object {

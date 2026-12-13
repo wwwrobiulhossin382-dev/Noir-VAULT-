@@ -4,21 +4,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Futuristic titanium liquid-glass vault prism (no alphabet) -->
     <path
-        android:pathData="M54,27 A27,27 0 1,1 53.99,27 Z"
-        android:strokeWidth="3.2"
+        android:pathData="M42,24 L66,24 L84,42 L84,66 L66,84 L42,84 L24,66 L24,42 Z"
+        android:strokeWidth="2.8"
         android:strokeColor="#FFE2E8F0"
+        android:fillColor="#162234" />
+    <path
+        android:pathData="M54,32 L76,54 L54,76 L32,54 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF94A3B8"
         android:fillColor="#1E293B" />
     <path
-        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z"
-        android:strokeWidth="1.2"
-        android:strokeColor="#FF94A3B8"
-        android:fillColor="#00000000" />
+        android:pathData="M54,38 A16,16 0 1,1 53.99,38 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFCBD5E1"
+        android:fillColor="#0F172A" />
     <path
-        android:pathData="M43,68 L43,40 L65,68 L65,40"
-        android:strokeWidth="4.6"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeColor="#FFF8FAFC"
-        android:fillColor="#00000000" />
+        android:pathData="M54,44.5 A4.8,4.8 0 1,1 49.6,51.5 L47.5,64 L60.5,64 L58.4,51.5 A4.8,4.8 0 0,1 54,44.5 Z"
+        android:fillColor="#FFF8FAFC" />
 </vector>

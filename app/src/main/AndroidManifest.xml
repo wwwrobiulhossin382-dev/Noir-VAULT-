@@ -104,6 +104,27 @@
                 android:resource="@xml/noir_vault_widget_info" />
         </receiver>
 
+        <activity
+            android:name=".autofill.NoirAutofillAuthActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.NoirVault"
+            tools:targetApi="o" />
+
+        <service
+            android:name=".autofill.NoirAutofillService"
+            android:label="@string/autofill_service_label"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE"
+            android:exported="true"
+            tools:targetApi="o">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/noir_autofill_service" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

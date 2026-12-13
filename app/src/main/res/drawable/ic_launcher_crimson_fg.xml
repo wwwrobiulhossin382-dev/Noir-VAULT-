@@ -4,16 +4,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Futuristic crimson obsidian liquid-glass vault shield (no alphabet) -->
     <path
-        android:pathData="M54,27 A27,27 0 1,1 53.99,27 Z"
-        android:strokeWidth="3.2"
+        android:pathData="M42,24 L66,24 L84,42 L84,66 L66,84 L42,84 L24,66 L24,42 Z"
+        android:strokeWidth="2.8"
         android:strokeColor="#FFF43F5E"
         android:fillColor="#2A0711" />
     <path
-        android:pathData="M43,68 L43,40 L65,68 L65,40"
-        android:strokeWidth="4.6"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
+        android:pathData="M54,31 L73,42 L73,66 L54,77 L35,66 L35,42 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#FFFDA4AF"
+        android:fillColor="#3B0A18" />
+    <path
+        android:pathData="M54,38.5 A15.5,15.5 0 1,1 53.99,38.5 Z"
+        android:strokeWidth="1.8"
         android:strokeColor="#FFFDE68A"
-        android:fillColor="#00000000" />
+        android:fillColor="#1C040B" />
+    <path
+        android:pathData="M54,44.5 A4.8,4.8 0 1,1 49.6,51.5 L47.5,64 L60.5,64 L58.4,51.5 A4.8,4.8 0 0,1 54,44.5 Z"
+        android:fillColor="#FFFDE68A" />
 </vector>

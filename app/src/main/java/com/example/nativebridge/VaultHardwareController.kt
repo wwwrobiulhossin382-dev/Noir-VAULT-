@@ -48,6 +48,7 @@ class VaultHardwareController(
   private var panicFaceDown = true
   private var panicShakeSensitivity = "medium"
   private var vaultUnlocked = false
+  private var isActivityResumed = false
   private var sensorsRegistered = false
 
   private var wasFaceUpRecently = false
@@ -112,10 +113,11 @@ class VaultHardwareController(
     panicFaceDown = faceDown
     panicShakeSensitivity = shakeSensitivity
     vaultUnlocked = unlocked
-    updateSensorRegistration(isResumed = unlocked)
+    updateSensorRegistration(isResumed = isActivityResumed)
   }
 
   fun setForegroundState(isResumed: Boolean) {
+    isActivityResumed = isResumed
     updateSensorRegistration(isResumed)
   }
 
@@ -244,7 +246,7 @@ class VaultHardwareController(
     )
 
     val notif = NotificationCompat.Builder(activity, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_launcher_foreground)
+      .setSmallIcon(R.drawable.ic_noir_notification)
       .setContentTitle(title)
       .setContentText(body)
       .setAutoCancel(true)
