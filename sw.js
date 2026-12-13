@@ -1,11 +1,11 @@
-/* NOIR VAULT v2.0.0 — Offline Service Worker
+/* NOIR VAULT v2.1.0 — Offline Service Worker
  * Caches only static application shell files.
- * Never intercepts or stores vault secrets or external Google API requests.
+ * Never intercepts or stores vault secrets or external Google/HIBP API requests.
  */
 'use strict';
 
-const APP_VERSION = '2.0.0';
-const APP_BUILD = '4';
+const APP_VERSION = '2.1.0';
+const APP_BUILD = '5';
 const CACHE_NAME = 'noir-vault-cache-v' + APP_VERSION + '-b' + APP_BUILD;
 const CORE_ASSETS = [
   './',
@@ -52,7 +52,7 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // Only handle same-origin app shell requests; never intercept Google OAuth/Drive or external URLs
+  // Never intercept cross-origin OAuth, Drive, HIBP, or relay requests
   if (reqUrl.origin !== self.location.origin) {
     return;
   }
@@ -60,7 +60,6 @@ self.addEventListener('fetch', function (event) {
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(function (cached) {
       if (cached) {
-        // Stale-while-revalidate in background when online so updates arrive seamlessly
         fetch(req).then(function (networkRes) {
           if (networkRes && networkRes.ok && networkRes.type === 'basic') {
             caches.open(CACHE_NAME).then(function (cache) {

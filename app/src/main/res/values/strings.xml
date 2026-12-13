@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">NOIR VAULT</string>
+    <string name="widget_description">Quick access to your pinned NOIR VAULT favorites without exposing secrets.</string>
+    <string name="widget_locked_badge">ENCRYPTED</string>
+    <string name="widget_default_summary">Pin entries or unlock vault to sync favorite titles.</string>
+    <string name="widget_tap_unlock">Tap to unlock vault &amp; view favorites</string>
 </resources>

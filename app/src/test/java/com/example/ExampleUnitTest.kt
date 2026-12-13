@@ -25,9 +25,13 @@ class ExampleUnitTest {
       assertEquals(rootIndex.readText(), assetIndex.readText())
     }
     assertTrue(assetIndex.readText().contains("INACTIVITY_LOCK_MS = 120000"))
-    assertTrue(assetSw.readText().contains("const APP_VERSION = '2.0.0';"))
-    assertTrue(assetSw.readText().contains("const APP_BUILD = '4';"))
+    assertTrue(assetIndex.readText().contains("APP_VERSION = '2.1.0'"))
+    assertTrue(assetIndex.readText().contains("APP_BUILD = '5'"))
+    assertTrue(assetIndex.readText().contains("CURRENT_SCHEMA_VERSION = 3"))
+    assertTrue(assetSw.readText().contains("const APP_VERSION = '2.1.0';"))
+    assertTrue(assetSw.readText().contains("const APP_BUILD = '5';"))
     assertTrue(assetManifest.readText().contains("\"name\": \"NOIR VAULT\""))
+    assertTrue(assetManifest.readText().contains("\"version\": \"2.1.0\""))
   }
 
   @Test

@@ -30,7 +30,9 @@ class ExampleRobolectricTest {
     assertTrue(indexHtml.contains("NOIR VAULT"))
     assertTrue(indexHtml.contains("local_vault_encrypted_v1"))
     assertTrue(indexHtml.contains("INACTIVITY_LOCK_MS = 120000"))
-    assertTrue(swJs.contains("const APP_BUILD = '4';"))
+    assertTrue(indexHtml.contains("CURRENT_SCHEMA_VERSION = 3"))
+    assertTrue(swJs.contains("const APP_VERSION = '2.1.0';"))
+    assertTrue(swJs.contains("const APP_BUILD = '5';"))
     assertTrue(manifestJson.contains("\"name\": \"NOIR VAULT\""))
   }
 }

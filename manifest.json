@@ -1,8 +1,8 @@
 {
   "name": "NOIR VAULT",
   "short_name": "NOIR VAULT",
-  "version": "2.0.0",
-  "description": "Offline encrypted personal password vault with liquid glass security.",
+  "version": "2.1.0",
+  "description": "Zero-knowledge encrypted personal vault with Liquid Glass flagship UI, 2FA, secure file vault, and multi-mode recovery.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
