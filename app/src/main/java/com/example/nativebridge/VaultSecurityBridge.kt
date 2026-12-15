@@ -44,6 +44,19 @@ class VaultSecurityBridge(private val activity: Activity) {
     }
   }
 
+  fun setPreferredLanguage(lang: String) {
+    val clean = if (lang == "bn") "bn" else "en"
+    activity.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putString(KEY_APP_LANG, clean)
+      .apply()
+  }
+
+  private fun isBangla(): Boolean {
+    return activity.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+      .getString(KEY_APP_LANG, "en") == "bn"
+  }
+
   fun canBiometric(): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
     return try {
@@ -80,10 +93,14 @@ class VaultSecurityBridge(private val activity: Activity) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey)
 
+        val isBn = isBangla()
         val prompt = BiometricPrompt.Builder(activity)
-          .setTitle("Enable Biometric Unlock")
-          .setSubtitle("Seal NOIR VAULT key in Android Hardware Keystore (Fingerprint / Face)")
-          .setNegativeButton("Cancel", activity.mainExecutor) { _, _ ->
+          .setTitle(if (isBn) "বায়োমেট্রিক আনলক চালু করুন" else "Enable Biometric Unlock")
+          .setSubtitle(
+            if (isBn) "Android হার্ডওয়্যার কী-স্টোরে ভল্ট কী সুরক্ষিত করুন"
+            else "Seal NOIR VAULT key in Android Hardware Keystore (Fingerprint / Face)"
+          )
+          .setNegativeButton(if (isBn) "বাতিল" else "Cancel", activity.mainExecutor) { _, _ ->
             keyBytes.fill(0)
             onResult(false, "", "BIOMETRIC_CANCELLED")
           }
@@ -135,9 +152,24 @@ class VaultSecurityBridge(private val activity: Activity) {
         val ivB64 = prefs.getString(BIO_IV_KEY, null)
         val dataB64 = prefs.getString(BIO_DATA_KEY, null)
 
+        val isBn = isBangla()
         val builder = BiometricPrompt.Builder(activity)
-          .setTitle(if (needKey) "Unlock NOIR VAULT" else "Confirm Identity")
-          .setSubtitle(if (needKey) "Fingerprint, Face, or Device Unlock" else "Authorize sensitive action")
+          .setTitle(
+            when {
+              needKey && isBn -> "NOIR VAULT আনলক করুন"
+              needKey -> "Unlock NOIR VAULT"
+              isBn -> "পরিচয় নিশ্চিত করুন"
+              else -> "Confirm Identity"
+            }
+          )
+          .setSubtitle(
+            when {
+              needKey && isBn -> "ফিঙ্গারপ্রিন্ট, ফেস বা ডিভাইস আনলক ব্যবহার করুন"
+              needKey -> "Fingerprint, Face, or Device Unlock"
+              isBn -> "সংবেদনশীল কার্যক্রম অনুমোদন করুন"
+              else -> "Authorize sensitive action"
+            }
+          )
 
         if (allowDeviceCred && !needKey && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
           builder.setAllowedAuthenticators(
@@ -146,7 +178,10 @@ class VaultSecurityBridge(private val activity: Activity) {
               BiometricManager.Authenticators.DEVICE_CREDENTIAL
           )
         } else {
-          builder.setNegativeButton("Use Password", activity.mainExecutor) { _, _ ->
+          builder.setNegativeButton(
+            if (isBn) "পাসওয়ার্ড ব্যবহার করুন" else "Use Password",
+            activity.mainExecutor
+          ) { _, _ ->
             onResult(false, "", "BIOMETRIC_CANCELLED")
           }
         }
@@ -304,5 +339,6 @@ class VaultSecurityBridge(private val activity: Activity) {
     private const val BIO_DATA_KEY = "bio_ciphertext"
     private const val NATIVE_PREFS = "noir_vault_native_prefs"
     private const val KEY_SCREENSHOT_PROTECTION = "screenshot_protection_on"
+    private const val KEY_APP_LANG = "app_lang"
   }
 }

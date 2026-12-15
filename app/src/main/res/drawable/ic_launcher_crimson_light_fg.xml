@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Light Crimson Vault shield emblem (no alphabet) -->
+    <path
+        android:pathData="M42,24 L66,24 L84,42 L84,66 L66,84 L42,84 L24,66 L24,42 Z"
+        android:strokeWidth="2.8"
+        android:strokeColor="#FFE11D48"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M54,31 L73,42 L73,66 L54,77 L35,66 L35,42 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#FFFB7185"
+        android:fillColor="#FFE4E9" />
+    <path
+        android:pathData="M54,38.5 A15.5,15.5 0 1,1 53.99,38.5 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFD4AF37"
+        android:fillColor="#2A0711" />
+    <path
+        android:pathData="M54,44.5 A4.8,4.8 0 1,1 49.6,51.5 L47.5,64 L60.5,64 L58.4,51.5 A4.8,4.8 0 0,1 54,44.5 Z"
+        android:fillColor="#FFFDE68A" />
+</vector>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Modern Geometric Interlocking Hex + Diamond Vault Crest (no alphabet) -->
+    <path
+        android:pathData="M54,23 L80,38 L80,70 L54,85 L28,70 L28,38 Z"
+        android:fillColor="#09211E"
+        android:strokeWidth="2.6"
+        android:strokeColor="#FF2DD4BF" />
+    <path
+        android:pathData="M54,29 L74,40.5 L74,67.5 L54,79 L34,67.5 L34,40.5 Z"
+        android:fillColor="#0D2C28"
+        android:strokeWidth="1.4"
+        android:strokeColor="#FFD4AF37" />
+    <path
+        android:pathData="M54,35 L73,54 L54,73 L35,54 Z"
+        android:fillColor="#061614"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FF5EEAD4" />
+    <path
+        android:pathData="M54,45 A4.6,4.6 0 1,1 49.8,51.7 L47.8,62.8 L60.2,62.8 L58.2,51.7 A4.6,4.6 0 0,1 54,45 Z"
+        android:fillColor="#FFF0B8" />
+</vector>

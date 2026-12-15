@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Light Liquid Glass Octagonal Prism matching official NOIR VAULT default design (no letters) -->
+    <path
+        android:pathData="M42,24 L66,24 L84,42 L84,66 L66,84 L42,84 L24,66 L24,42 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.92"
+        android:strokeWidth="2.8"
+        android:strokeColor="#FFC89D28" />
+    <path
+        android:pathData="M43.8,28.5 L64.2,28.5 L79.5,43.8 L79.5,64.2 L64.2,79.5 L43.8,79.5 L28.5,64.2 L28.5,43.8 Z"
+        android:fillColor="#E9F5EF"
+        android:strokeWidth="1.4"
+        android:strokeColor="#FF10B981"
+        android:strokeAlpha="0.72" />
+    <!-- Faceted liquid crystal inner bevel -->
+    <path
+        android:pathData="M42,24 L43.8,28.5 M66,24 L64.2,28.5 M84,42 L79.5,43.8 M84,66 L79.5,64.2 M66,84 L64.2,79.5 M42,84 L43.8,79.5 M24,66 L28.5,64.2 M24,42 L28.5,43.8"
+        android:strokeWidth="1.0"
+        android:strokeColor="#FFD4AF37"
+        android:strokeAlpha="0.55" />
+    <!-- Emerald-gold iris ring -->
+    <path
+        android:pathData="M54,36 A18,18 0 1,1 53.99,36 Z"
+        android:fillColor="#082E22"
+        android:strokeWidth="2.2"
+        android:strokeColor="#FFD4AF37" />
+    <!-- Precision luminous keyhole core -->
+    <path
+        android:pathData="M54,44.5 A5.2,5.2 0 1,1 49.4,52.1 L47.2,64.8 L60.8,64.8 L58.6,52.1 A5.2,5.2 0 0,1 54,44.5 Z"
+        android:fillColor="#FFF5CC"
+        android:strokeWidth="1.1"
+        android:strokeColor="#FFC89D28" />
+</vector>

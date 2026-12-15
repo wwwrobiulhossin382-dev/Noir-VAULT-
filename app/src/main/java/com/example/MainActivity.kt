@@ -656,6 +656,19 @@ class MainActivity : ComponentActivity() {
     fun switchLauncherIcon(style: String): Boolean = hardwareController.switchLauncherIcon(style)
 
     @JavascriptInterface
+    fun getActiveLauncherIcon(): String = hardwareController.getActiveLauncherIcon()
+
+    @JavascriptInterface
+    fun performHaptic(kind: String?) {
+      hardwareController.performHaptic(webView, kind ?: "tap")
+    }
+
+    @JavascriptInterface
+    fun setPreferredLanguage(lang: String?) {
+      securityBridge.setPreferredLanguage(lang ?: "en")
+    }
+
+    @JavascriptInterface
     fun updateWidgetFavorites(count: Int, titlesCsv: String) {
       NoirWidgetProvider.saveSummaryAndUpdate(this@MainActivity, count, titlesCsv)
     }

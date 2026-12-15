@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ivory & Gold Luxury Shield Emblem (no alphabet) -->
+    <path
+        android:pathData="M54,23 L78,32 L78,55 C78,70 67,80 54,85 C41,80 30,70 30,55 L30,32 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeColor="#FFB8860B" />
+    <path
+        android:pathData="M54,28 L73,35.5 L73,54.5 C73,66.5 64.5,74.5 54,79 C43.5,74.5 35,66.5 35,54.5 L35,35.5 Z"
+        android:fillColor="#F0F7F4"
+        android:strokeWidth="1.2"
+        android:strokeColor="#FF0D9488"
+        android:strokeAlpha="0.6" />
+    <path
+        android:pathData="M54,37 L69,52 L54,67 L39,52 Z"
+        android:fillColor="#082E22"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFD4AF37" />
+    <path
+        android:pathData="M54,44.5 A4.6,4.6 0 1,1 49.8,51.2 L47.8,62.5 L60.2,62.5 L58.2,51.2 A4.6,4.6 0 0,1 54,44.5 Z"
+        android:fillColor="#FFF3C4" />
+</vector>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Light Emerald Gold octagonal vault seal (no alphabet) -->
+    <path
+        android:pathData="M42,24 L66,24 L84,42 L84,66 L66,84 L42,84 L24,66 L24,42 Z"
+        android:strokeWidth="2.8"
+        android:strokeColor="#FF059669"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M44,29 L64,29 L79,44 L79,64 L64,79 L44,79 L29,64 L29,44 Z"
+        android:strokeWidth="1.4"
+        android:strokeColor="#FFD4AF37"
+        android:fillColor="#E7F6EE" />
+    <path
+        android:pathData="M54,36 A18,18 0 1,1 53.99,36 Z"
+        android:strokeWidth="2.2"
+        android:strokeColor="#FF10B981"
+        android:fillColor="#082E22" />
+    <path
+        android:pathData="M54,44 A5.2,5.2 0 1,1 49.4,51.6 L47.2,64.5 L60.8,64.5 L58.6,51.6 A5.2,5.2 0 0,1 54,44 Z"
+        android:fillColor="#FFEAA7"
+        android:strokeWidth="1.2"
+        android:strokeColor="#FFD4AF37" />
+</vector>

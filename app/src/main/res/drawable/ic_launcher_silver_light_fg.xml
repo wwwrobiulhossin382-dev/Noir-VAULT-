@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Light Silver Vault prism emblem (no alphabet) -->
+    <path
+        android:pathData="M42,24 L66,24 L84,42 L84,66 L66,84 L42,84 L24,66 L24,42 Z"
+        android:strokeWidth="2.8"
+        android:strokeColor="#FF64748B"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M54,32 L76,54 L54,76 L32,54 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF94A3B8"
+        android:fillColor="#E2E8F0" />
+    <path
+        android:pathData="M54,38 A16,16 0 1,1 53.99,38 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FF475569"
+        android:fillColor="#0F172A" />
+    <path
+        android:pathData="M54,44.5 A4.8,4.8 0 1,1 49.6,51.5 L47.5,64 L60.5,64 L58.4,51.5 A4.8,4.8 0 0,1 54,44.5 Z"
+        android:fillColor="#FFF8FAFC" />
+</vector>

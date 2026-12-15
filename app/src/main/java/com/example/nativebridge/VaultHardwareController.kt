@@ -18,6 +18,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -190,33 +192,101 @@ class VaultHardwareController(
 
   override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-  fun switchLauncherIcon(style: String): Boolean {
-    val map = mapOf(
-      "classic" to "com.example.MainActivityAliasClassic",
-      "emerald" to "com.example.MainActivityAliasEmerald",
-      "silver" to "com.example.MainActivityAliasSilver",
-      "crimson" to "com.example.MainActivityAliasCrimson"
-    )
-    if (!map.containsKey(style)) return false
-    val pm = activity.packageManager
+  fun getActiveLauncherIcon(): String {
+    val prefs = activity.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+    val saved = prefs.getString("active_icon", null)
+    if (!saved.isNullOrBlank() && ICON_ALIASES.containsKey(saved)) {
+      return saved
+    }
     return try {
-      map.forEach { (key, className) ->
-        val state = if (key == style) {
+      val pm = activity.packageManager
+      ICON_ALIASES.entries.firstOrNull { (_, className) ->
+        pm.getComponentEnabledSetting(ComponentName(activity.packageName, className)) ==
           PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        } else {
-          PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+      }?.key ?: "classic"
+    } catch (_: Throwable) {
+      "classic"
+    }
+  }
+
+  fun switchLauncherIcon(style: String): Boolean {
+    if (!ICON_ALIASES.containsKey(style)) return false
+    val pm = activity.packageManager
+    val prefs = activity.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+    return try {
+      val targetClass = ICON_ALIASES[style] ?: return false
+      val targetState = pm.getComponentEnabledSetting(ComponentName(activity.packageName, targetClass))
+      val alreadyTargetEnabled = targetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+        (style == "classic" && targetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+      var anyOtherEnabled = false
+      for ((key, className) in ICON_ALIASES) {
+        if (key == style) continue
+        val st = pm.getComponentEnabledSetting(ComponentName(activity.packageName, className))
+        if (st == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+          (key == "classic" && st == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        ) {
+          anyOtherEnabled = true
+          break
         }
-        pm.setComponentEnabledSetting(
-          ComponentName(activity.packageName, className),
-          state,
-          PackageManager.DONT_KILL_APP
-        )
       }
-      activity.getSharedPreferences("noir_vault_native_prefs", Context.MODE_PRIVATE)
-        .edit().putString("active_icon", style).apply()
+      if (alreadyTargetEnabled && !anyOtherEnabled) {
+        if (prefs.getString("active_icon", null) != style) {
+          prefs.edit().putString("active_icon", style).apply()
+        }
+        return true
+      }
+
+      // Enable target first so launcher always retains a valid MAIN/LAUNCHER entry, then disable others.
+      pm.setComponentEnabledSetting(
+        ComponentName(activity.packageName, targetClass),
+        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+        PackageManager.DONT_KILL_APP
+      )
+      ICON_ALIASES.forEach { (key, className) ->
+        if (key != style) {
+          val cn = ComponentName(activity.packageName, className)
+          if (pm.getComponentEnabledSetting(cn) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+            pm.setComponentEnabledSetting(
+              cn,
+              PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+              PackageManager.DONT_KILL_APP
+            )
+          }
+        }
+      }
+      prefs.edit().putString("active_icon", style).apply()
       true
     } catch (_: Throwable) {
       false
+    }
+  }
+
+  fun performHaptic(view: View?, kind: String) {
+    val target = view ?: return
+    target.post {
+      val feedback = when (kind) {
+        "toggle" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+          HapticFeedbackConstants.KEYBOARD_PRESS
+        } else {
+          HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        "success" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          HapticFeedbackConstants.CONFIRM
+        } else {
+          HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        "error" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          HapticFeedbackConstants.REJECT
+        } else {
+          HapticFeedbackConstants.LONG_PRESS
+        }
+        "heavy" -> HapticFeedbackConstants.LONG_PRESS
+        else -> HapticFeedbackConstants.KEYBOARD_TAP
+      }
+      try {
+        target.performHapticFeedback(feedback)
+      } catch (_: Throwable) {
+      }
     }
   }
 
@@ -227,13 +297,19 @@ class VaultHardwareController(
       if (!granted) return
     }
     val nm = activity.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+    val isBn = activity.getSharedPreferences(NATIVE_PREFS, Context.MODE_PRIVATE)
+      .getString("app_lang", "en") == "bn"
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel = NotificationChannel(
         CHANNEL_ID,
-        "NOIR VAULT Security Alerts",
+        if (isBn) "NOIR VAULT নিরাপত্তা সতর্কতা" else "NOIR VAULT Security Alerts",
         NotificationManager.IMPORTANCE_DEFAULT
       ).apply {
-        description = "Expiry reminders, backup reminders, and intruder alerts (zero secrets)"
+        description = if (isBn) {
+          "মেয়াদ শেষ, ব্যাকআপ এবং অনুপ্রবেশ সতর্কতা (কোনো গোপন তথ্য নয়)"
+        } else {
+          "Expiry reminders, backup reminders, and intruder alerts (zero secrets)"
+        }
       }
       nm.createNotificationChannel(channel)
     }
@@ -320,5 +396,24 @@ class VaultHardwareController(
 
   companion object {
     private const val CHANNEL_ID = "noir_vault_security_alerts"
+    private const val NATIVE_PREFS = "noir_vault_native_prefs"
+    private val ICON_ALIASES = mapOf(
+      "classic" to "com.example.MainActivityAliasClassic",
+      "classic_light" to "com.example.MainActivityAliasClassicLight",
+      "emerald" to "com.example.MainActivityAliasEmerald",
+      "emerald_light" to "com.example.MainActivityAliasEmeraldLight",
+      "metallic" to "com.example.MainActivityAliasMetallic",
+      "metallic_light" to "com.example.MainActivityAliasMetallicLight",
+      "monochrome" to "com.example.MainActivityAliasMonochrome",
+      "monochrome_light" to "com.example.MainActivityAliasMonochromeLight",
+      "luxury" to "com.example.MainActivityAliasLuxury",
+      "luxury_light" to "com.example.MainActivityAliasLuxuryLight",
+      "geometric" to "com.example.MainActivityAliasGeometric",
+      "geometric_light" to "com.example.MainActivityAliasGeometricLight",
+      "silver" to "com.example.MainActivityAliasSilver",
+      "silver_light" to "com.example.MainActivityAliasSilverLight",
+      "crimson" to "com.example.MainActivityAliasCrimson",
+      "crimson_light" to "com.example.MainActivityAliasCrimsonLight"
+    )
   }
 }
