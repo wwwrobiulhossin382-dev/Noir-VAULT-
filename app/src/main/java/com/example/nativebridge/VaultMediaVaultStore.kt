@@ -130,6 +130,7 @@ class VaultMediaVaultStore(private val context: Context) {
     val totalBytes = files.sumOf { it.length() }
     return JSONObject().apply {
       put("fileCount", files.size)
+      put("count", files.size)
       put("totalBytes", totalBytes)
     }
   }

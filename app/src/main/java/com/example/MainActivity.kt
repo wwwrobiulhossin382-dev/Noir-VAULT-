@@ -736,12 +736,15 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun getAutofillStatusJson(): String {
+      val reqAuth = VaultAutofillStore.isRequireAuthBeforeFill(this@MainActivity)
       return JSONObject().apply {
         put("supported", isAutofillSupported())
         put("enabled", isAutofillServiceEnabled())
         put("entryCount", VaultAutofillStore.getEntryCount(this@MainActivity))
         put("pendingSaves", VaultAutofillStore.getPendingSaveCount(this@MainActivity))
-        put("requireAuth", VaultAutofillStore.isRequireAuthBeforeFill(this@MainActivity))
+        put("requireAuth", reqAuth)
+        put("authRequired", reqAuth)
+        put("unlocked", VaultAutofillStore.isSessionActive())
       }.toString()
     }
 

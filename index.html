@@ -7217,7 +7217,8 @@
           if (window.AndroidBridge && typeof window.AndroidBridge.getMediaStorageStats === 'function') {
             try {
               const ns = JSON.parse(window.AndroidBridge.getMediaStorageStats());
-              nativeStatsText = ' • Native Keystore Store: ' + (ns.count || 0) + ' files';
+              const nf = ns.fileCount !== undefined ? ns.fileCount : (ns.count || 0);
+              nativeStatsText = ' • Native Keystore Store: ' + nf + ' files';
             } catch (_e) {}
           }
 
@@ -10342,6 +10343,7 @@
         function renderModalContent() {
           body.innerHTML = '';
           const st = readAfStatus();
+          const gateReq = st.authRequired !== undefined ? st.authRequired : st.requireAuth;
           const statusAlert = el('div', {
             className: 'alert ' + (st.enabled ? 'alert-info' : (st.supported ? 'alert-warn' : 'alert-info'))
           }, [
@@ -10355,7 +10357,7 @@
               el('div', {
                 style: 'font-size:12px;margin-top:2px;',
                 textContent: st.supported
-                  ? ('Encrypted logins in Android Keystore: ' + (st.entryCount || 0) + ' • Biometric/PIN Gate: ' + (st.authRequired ? 'Required' : 'Fast Fill'))
+                  ? ('Encrypted logins in Android Keystore: ' + (st.entryCount || 0) + ' • Biometric/PIN Gate: ' + (gateReq !== false ? 'Required' : 'Fast Fill'))
                   : 'Install and run NOIR VAULT on Android 8.0+ to auto-fill across apps and browsers.'
               })
             ])
