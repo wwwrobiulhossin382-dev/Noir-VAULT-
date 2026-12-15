@@ -1382,6 +1382,9 @@
           share_pdf: 'Share as PDF',
           on_label: 'ON',
           off_label: 'OFF',
+          haptic_feedback: 'Haptic Feedback',
+          haptic_feedback_desc: 'Enable or disable vibration feedback for touch interactions throughout NOIR VAULT.',
+          haptic_unsupported: 'Device vibration hardware unavailable — haptic output muted',
           exit_back_prompt: 'Press back again to exit'
         },
         bn: {
@@ -1434,6 +1437,9 @@
           share_pdf: 'PDF শেয়ার',
           on_label: 'চালু',
           off_label: 'বন্ধ',
+          haptic_feedback: 'হ্যাপটিক ফিডব্যাক',
+          haptic_feedback_desc: 'সম্পূর্ণ NOIR VAULT জুড়ে টাচ ইন্টারঅ্যাকশনের জন্য ভাইব্রেশন ফিডব্যাক চালু বা বন্ধ করুন।',
+          haptic_unsupported: 'এই ডিভাইসে ভাইব্রেশন হার্ডওয়্যার অনুপলব্ধ',
           exit_back_prompt: 'অ্যাপ বন্ধ করতে আবার পিছনে চাপুন'
         }
       };
@@ -1551,6 +1557,7 @@
           lockDelaySec: 0,
           animations: CAPABILITIES.reducedMotion ? 'off' : 'full',
           performance: 'auto',
+          hapticFeedback: true,
           smartSuggestions: true,
           newUserTips: true,
           theme: 'dark',
@@ -1615,6 +1622,7 @@
             lockDelaySec: VALID_LOCK_DELAYS.includes(Number(settingsObj.lockDelaySec)) ? Number(settingsObj.lockDelaySec) : 0,
             animations: ['full', 'light', 'off'].includes(settingsObj.animations) ? settingsObj.animations : 'full',
             performance: ['auto', 'full', 'balanced', 'basic'].includes(settingsObj.performance) ? settingsObj.performance : 'auto',
+            hapticFeedback: settingsObj.hapticFeedback !== false,
             smartSuggestions: settingsObj.smartSuggestions !== false,
             newUserTips: settingsObj.newUserTips !== false,
             theme: ['dark', 'light', 'system'].includes(settingsObj.theme) ? settingsObj.theme : 'dark',
@@ -1710,6 +1718,9 @@
         lastAppliedIconAlias: '',
         smartHideTimers: [],
         autoHiddenTipsThisSession: new Set(),
+        lastHapticAt: 0,
+        lastHapticOutcome: false,
+        hapticHardwareSupported: true,
         searchIndex: new Map(),
         qrTokens: new Map(),
         hibpResults: new Map(),
@@ -1744,12 +1755,35 @@
         return effectiveMode === 'light' ? (cleanStyle + '_light') : cleanStyle;
       }
 
+      function isGlobalHapticEnabled() {
+        return getActiveSettings().hapticFeedback !== false;
+      }
+
       function triggerHaptic(kind) {
         try {
+          if (!isGlobalHapticEnabled()) return false;
+          const normKind = String(kind || 'tap').toLowerCase();
+          const isOutcome = normKind === 'success' || normKind === 'error' || normKind === 'lock';
+          const now = Date.now();
+          const elapsed = now - (runtime.lastHapticAt || 0);
+          if (elapsed >= 0) {
+            const minCooldown = isOutcome
+              ? (runtime.lastHapticOutcome ? 110 : 35)
+              : 42;
+            if (elapsed < minCooldown) return false;
+          }
+          runtime.lastHapticAt = now;
+          runtime.lastHapticOutcome = isOutcome;
+
           if (window.AndroidBridge && typeof window.AndroidBridge.performHaptic === 'function') {
-            window.AndroidBridge.performHaptic(kind || 'tap');
+            return Boolean(window.AndroidBridge.performHaptic(normKind));
+          }
+          if (!CAPABILITIES.hasAndroidBridge && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            const ms = normKind === 'error' ? [14, 24, 14] : (normKind === 'success' ? 12 : (normKind === 'press' ? 8 : 5));
+            return Boolean(navigator.vibrate(ms));
           }
         } catch (_e) {}
+        return false;
       }
 
       function clearSmartHideTimers() {
@@ -1874,6 +1908,9 @@
           }
           if (typeof window.AndroidBridge.setAutofillAuthRequired === 'function') {
             window.AndroidBridge.setAutofillAuthRequired(s.autofillRequireAuth !== false);
+          }
+          if (typeof window.AndroidBridge.setHapticEnabled === 'function') {
+            window.AndroidBridge.setHapticEnabled(isGlobalHapticEnabled());
           }
           if (runtime.locked && typeof window.AndroidBridge.lockAutofillSession === 'function') {
             window.AndroidBridge.lockAutofillSession();
@@ -4254,7 +4291,8 @@
         'keyboard': ['M2 6h20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', 'M6 10h.01', 'M10 10h.01', 'M14 10h.01', 'M18 10h.01', 'M7 14h10'],
         'transfer': ['M17 1l4 4-4 4', 'M3 11V9a4 4 0 0 1 4-4h14', 'M7 23l-4-4 4-4', 'M21 13v2a4 4 0 0 1-4 4H3'],
         'shift': ['M12 4l7 7h-4v8H9v-8H5l7-7z'],
-        'backspace': ['M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z', 'M17 9l-6 6', 'M11 9l6 6']
+        'backspace': ['M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z', 'M17 9l-6 6', 'M11 9l6 6'],
+        'haptic': ['M8 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M3 8v8', 'M1 10v4', 'M21 8v8', 'M23 10v4']
       };
 
       const AUTO_ICON_RULES = [
@@ -4484,9 +4522,7 @@
       }
 
       function triggerKbdHaptic() {
-        try {
-          if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(8);
-        } catch (_e) {}
+        triggerHaptic('press');
       }
 
       function dispatchInputUpdate(input) {
@@ -5297,7 +5333,7 @@
       }
 
       function setupGlobalButtonEffects() {
-        const selector = 'button:not(:disabled), .ui-press, .ios-row, .pin-key, .chip, .seg-btn, .nav-item, .fab, .icon-gallery-card';
+        const selector = 'button:not(:disabled), .ui-press, .ios-row, .pin-key, .chip, .seg-btn, .nav-item, .fab, .icon-gallery-card, .swipe-act, input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), select:not(:disabled), .check-row, .toggle-item';
         let pressedEl = null;
 
         function releasePressed() {
@@ -5307,20 +5343,32 @@
           }
         }
 
+        function resolveElementHapticKind(target) {
+          if (target.classList.contains('ios-switch') || target.getAttribute('role') === 'switch' || (target.querySelector && target.querySelector('.ios-switch'))) {
+            return 'toggle';
+          }
+          if (target.matches('input[type="checkbox"], input[type="radio"], select, .check-row, .toggle-item, .chip, .seg-btn, .nav-item')) {
+            return 'selection';
+          }
+          if (target.matches('.btn-primary, .btn-danger, .fab, .pin-key:not(.pin-key-fn)')) {
+            return 'press';
+          }
+          return 'tap';
+        }
+
         document.addEventListener('pointerdown', function (e) {
           const target = e.target && e.target.closest ? e.target.closest(selector) : null;
           if (!target) return;
           if (target.style && target.style.cursor === 'default') return;
           releasePressed();
           pressedEl = target;
-          if (getActiveSettings().animations !== 'off') {
+          if (getActiveSettings().animations !== 'off' && !target.matches('input, select')) {
             target.classList.add('is-pressed');
           }
-          if (target.classList.contains('ios-switch') || target.getAttribute('role') === 'switch') {
-            triggerHaptic('toggle');
-          } else {
-            triggerHaptic('tap');
+          if (target.getAttribute('data-haptic-self') === 'true' || (target.closest && target.closest('[data-haptic-self="true"]'))) {
+            return;
           }
+          triggerHaptic(resolveElementHapticKind(target));
         }, { passive: true });
 
         ['pointerup', 'pointercancel', 'pointerleave', 'scroll'].forEach(function (evtName) {
@@ -5440,6 +5488,7 @@
 
         root.appendChild(el('div', { className: 'modal-sheet', role: 'dialog', 'aria-modal': 'true' }, sheetChildren));
         root.onclick = function (e) { if (e.target === root) attemptClose(); };
+        triggerHaptic('tap');
       }
 
       function closeModal(silent) {
@@ -5454,6 +5503,7 @@
         const wasOpen = runtime.modalOpen && !root.classList.contains('hidden');
         runtime.modalOpen = false;
         const animOff = getActiveSettings().animations === 'off';
+        if (wasOpen && !silent) triggerHaptic('tap');
 
         if (!wasOpen || silent || animOff) {
           finalizeModalRemoval(root);
@@ -7123,6 +7173,9 @@
         }, createSvgIcon('close', 16));
 
         let searchTimer = null;
+        searchInput.addEventListener('focus', function () {
+          triggerHaptic('tap');
+        });
         searchInput.addEventListener('input', function () {
           runtime.searchQuery = searchInput.value;
           clearSearchBtn.classList.toggle('hidden', !runtime.searchQuery);
@@ -7299,9 +7352,11 @@
             el('button', {
               type: 'button',
               className: 'btn-icon star-btn' + (item.favorite ? ' starred' : ''),
+              'data-haptic-self': 'true',
               'aria-label': item.favorite ? tr('Unfavorite', 'পছন্দ সরান') : tr('Favorite', 'পছন্দ করুন'),
               'data-tooltip': item.favorite ? tr('Unfavorite', 'পছন্দ সরান') : tr('Favorite', 'পছন্দ করুন'),
               onClick: async function () {
+                triggerHaptic('selection');
                 item.favorite = !item.favorite;
                 item.updatedAt = Date.now();
                 await persistVaultChanges(true);
@@ -7310,12 +7365,13 @@
             }, createSvgIcon(item.favorite ? 'star-filled' : 'star', 18)),
             el('button', {
               type: 'button', className: 'btn-icon',
+              'data-haptic-self': 'true',
               'aria-label': tr('Copy password', 'পাসওয়ার্ড কপি করুন'),
               'data-tooltip': tr('Copy password', 'পাসওয়ার্ড কপি'),
               onClick: async function () {
                 if (getBiometricMeta() && !runtime.demoMode) {
                   const ok = await verifyBiometricForSensitiveAction(false);
-                  if (!ok) { showToast(tr('Biometric verification required', 'বায়োমেট্রিক যাচাই প্রয়োজন'), 2200); return; }
+                  if (!ok) { triggerHaptic('error'); showToast(tr('Biometric verification required', 'বায়োমেট্রিক যাচাই প্রয়োজন'), 2200); return; }
                 }
                 if (getActiveSettings().smartSuggestions !== false) {
                   item.useCount = (item.useCount || 0) + 1;
@@ -7334,8 +7390,9 @@
 
           const swipeActions = el('div', { className: 'entry-swipe-actions' }, [
             el('button', {
-              type: 'button', className: 'swipe-act fav', 'aria-label': tr('Favorite', 'পছন্দ'),
+              type: 'button', className: 'swipe-act fav', 'data-haptic-self': 'true', 'aria-label': tr('Favorite', 'পছন্দ'),
               onClick: async function () {
+                triggerHaptic('selection');
                 item.favorite = !item.favorite;
                 item.updatedAt = Date.now();
                 await persistVaultChanges(true);
@@ -9225,10 +9282,12 @@
               masterField.input.value = ''; pinField.input.value = ''; confirmPinField.input.value = '';
               logActivity('PIN_SETUP', existingPin ? 'Updated Quick PIN' : 'Enabled Quick PIN');
               await persistVaultChanges(false);
+              triggerHaptic('success');
               closeModal(true);
               renderUnlockedContent({ preserveScroll: true });
               showToast(tr('Quick PIN saved', 'কুইক পিন সংরক্ষিত হয়েছে'), 2400);
             } catch (_err) {
+              triggerHaptic('error');
               errorBox.textContent = tr('Incorrect master password or enrollment failed.', 'ভুল মাস্টার পাসওয়ার্ড অথবা পিন সেটআপ ব্যর্থ হয়েছে।');
               errorBox.classList.remove('hidden');
               saveBtn.disabled = false;
@@ -9248,6 +9307,7 @@
                 window.localStorage.removeItem(PIN_META_KEY);
                 logActivity('PIN_REMOVED', 'Removed Quick PIN');
                 await persistVaultChanges(false);
+                triggerHaptic('lock');
                 closeModal(true);
                 renderUnlockedContent({ preserveScroll: true });
                 showToast(tr('Quick PIN removed', 'কুইক পিন সরানো হয়েছে'), 2200);
@@ -9658,7 +9718,7 @@
         });
 
         function handleToggle() {
-          triggerHaptic('toggle');
+          if (!opts.hapticSelfManaged) triggerHaptic('toggle');
           if (typeof opts.onToggle === 'function') opts.onToggle(!checked);
         }
 
@@ -9669,6 +9729,7 @@
 
         const row = el('div', {
           className: 'ios-row',
+          'data-haptic-self': 'true',
           style: 'cursor:pointer;'
         }, [
           el('div', { className: 'ios-row-left' }, [
@@ -9700,12 +9761,13 @@
           segBar.appendChild(el('button', {
             type: 'button',
             className: 'seg-btn' + (isActive ? ' active' : ''),
+            'data-haptic-self': 'true',
             role: 'radio',
             'aria-checked': isActive ? 'true' : 'false',
             textContent: opt.label,
             onClick: function () {
               if (String(opt.value) === String(opts.value)) return;
-              triggerHaptic('tap');
+              triggerHaptic('selection');
               if (typeof opts.onSelect === 'function') opts.onSelect(opt.value);
             }
           }));
@@ -9757,9 +9819,11 @@
             bar.appendChild(el('button', {
               type: 'button',
               className: 'seg-btn' + (selectedMode === mo.value ? ' active' : ''),
+              'data-haptic-self': 'true',
               textContent: mo.label,
               onClick: function () {
-                triggerHaptic('tap');
+                if (selectedMode === mo.value) return;
+                triggerHaptic('selection');
                 selectedMode = mo.value;
                 renderModeSelector();
                 renderGalleryCards();
@@ -9787,9 +9851,11 @@
             const card = el('button', {
               type: 'button',
               className: 'icon-gallery-card' + (isSelected ? ' selected' : ''),
+              'data-haptic-self': 'true',
               'aria-pressed': isSelected ? 'true' : 'false',
               onClick: function () {
-                triggerHaptic('tap');
+                if (selectedStyle === item.id) return;
+                triggerHaptic('selection');
                 selectedStyle = item.id;
                 renderGalleryCards();
               }
@@ -10204,6 +10270,26 @@
         container.appendChild(el('div', { className: 'ios-group-title', textContent: tr('Display & Intelligence', 'ডিসপ্লে ও স্মার্ট ফিচার') }));
         const uiGroup = el('div', { className: 'ios-group' });
 
+        const hapticEnabled = s.hapticFeedback !== false;
+        const hapticDesc = runtime.hapticHardwareSupported === false
+          ? t('haptic_unsupported')
+          : t('haptic_feedback_desc');
+        uiGroup.appendChild(createSettingsSwitchRow({
+          icon: 'haptic',
+          title: t('haptic_feedback'),
+          sub: hapticDesc,
+          checked: hapticEnabled,
+          testTag: 'switch-haptic-feedback',
+          hapticSelfManaged: true,
+          onToggle: async function (next) {
+            await updateSetting('hapticFeedback', next);
+            if (next) {
+              runtime.lastHapticAt = 0;
+              triggerHaptic('toggle');
+            }
+          }
+        }));
+
         uiGroup.appendChild(createSettingsSegmentRow({
           icon: 'auto',
           title: tr('Animations', 'অ্যানিমেশন'),
@@ -10495,6 +10581,7 @@
               const removed = runtime.vaultData.entries.splice(idx, 1)[0];
               moveItemToTrash('entry', removed);
               await persistVaultChanges(true);
+              triggerHaptic('lock');
               closeModal(true);
               renderUnlockedContent({ preserveScroll: true });
               showToast(tr('Moved "' + entry.title + '" to Trash', '"' + entry.title + '" ট্র্যাশে পাঠানো হয়েছে'), 2400);
@@ -11180,6 +11267,7 @@
         async function saveForm() {
           const titleVal = titleInput.value.trim();
           if (!titleVal) {
+            triggerHaptic('error');
             errorBox.textContent = tr('Title is required.', 'শিরোনাম দেওয়া আবশ্যক।');
             errorBox.classList.remove('hidden');
             titleInput.focus();
@@ -11238,6 +11326,7 @@
           logActivity(actualEdit ? 'ENTRY_UPDATED' : 'ENTRY_CREATED', titleVal);
           const ok = await persistVaultChanges(true);
           if (ok) {
+            triggerHaptic('success');
             closeModal(true);
             renderUnlockedContent({ preserveScroll: true });
             showToast(actualEdit ? tr('Entry updated', 'এন্ট্রি আপডেট হয়েছে') : tr('Entry saved', 'এন্ট্রি সংরক্ষিত হয়েছে'), 2000);
@@ -11599,6 +11688,7 @@
               if (isOn) {
                 await disableBiometricWithMasterPassword(pwd);
                 pwdField.input.value = '';
+                triggerHaptic('lock');
                 closeModal(true);
                 renderUnlockedContent({ preserveScroll: true });
                 showToast(tr('Biometric disabled', 'বায়োমেট্রিক বন্ধ করা হয়েছে'), 2200);
@@ -11609,6 +11699,7 @@
                   runtime.vaultData.usage.checklist.enabledBiometric = true;
                   await persistVaultChanges(false);
                 }
+                triggerHaptic('success');
                 closeModal(true);
                 renderUnlockedContent({ preserveScroll: true });
                 showToast(
@@ -11619,6 +11710,7 @@
                 );
               }
             } catch (_err) {
+              triggerHaptic('error');
               pwdField.input.value = '';
               errorBox.textContent = tr('Verification or biometric prompt failed.', 'পাসওয়ার্ড বা বায়োমেট্রিক যাচাই ব্যর্থ হয়েছে।');
               errorBox.classList.remove('hidden');
@@ -12394,6 +12486,20 @@
         } else {
           runtime.lastAppliedIconAlias = 'classic';
         }
+        if (window.AndroidBridge && typeof window.AndroidBridge.hasHapticSupport === 'function') {
+          try {
+            runtime.hapticHardwareSupported = Boolean(window.AndroidBridge.hasHapticSupport());
+          } catch (_e) {}
+        }
+        try {
+          const hasStoredUiPrefs = Boolean(window.localStorage.getItem(UI_PREFS_KEY));
+          if (!hasStoredUiPrefs && window.AndroidBridge && typeof window.AndroidBridge.isHapticEnabled === 'function') {
+            runtime.uiPrefs.hapticFeedback = Boolean(window.AndroidBridge.isHapticEnabled());
+            saveLocalUiPrefs(runtime.uiPrefs);
+          } else if (window.AndroidBridge && typeof window.AndroidBridge.setHapticEnabled === 'function') {
+            window.AndroidBridge.setHapticEnabled(runtime.uiPrefs.hapticFeedback !== false);
+          }
+        } catch (_e) {}
         setupLifecycleListeners();
         setupBackHandler();
         setupGlobalTooltips();
@@ -12402,21 +12508,25 @@
         requestPersistentStorage();
         registerOfflineServiceWorker();
 
-        document.getElementById('manual-lock-btn').addEventListener('click', function () {
+        const manualLockBtn = document.getElementById('manual-lock-btn');
+        manualLockBtn.setAttribute('data-haptic-self', 'true');
+        manualLockBtn.addEventListener('click', function () {
           triggerHaptic('lock');
           lockVault(runtime.demoMode ? tr('Exited demo mode.', 'ডেমো মোড বন্ধ করা হয়েছে।') : tr('Vault locked manually.', 'ভল্ট ম্যানুয়ালি লক করা হয়েছে।'));
         });
-        document.getElementById('exit-demo-btn').addEventListener('click', function () {
+        const exitDemoBtn = document.getElementById('exit-demo-btn');
+        exitDemoBtn.setAttribute('data-haptic-self', 'true');
+        exitDemoBtn.addEventListener('click', function () {
           triggerHaptic('lock');
           lockVault(tr('Exited demo mode.', 'ডেমো মোড বন্ধ করা হয়েছে।'));
         });
         document.getElementById('fab-add').addEventListener('click', function () {
-          triggerHaptic('tap');
           openEntryFormModal(null);
         });
 
         const langBtn = document.getElementById('lang-quick-btn');
         if (langBtn) {
+          langBtn.setAttribute('data-haptic-self', 'true');
           langBtn.addEventListener('click', async function () {
             triggerHaptic('toggle');
             const s = getActiveSettings();
@@ -12451,10 +12561,13 @@
 
         const navItems = document.querySelectorAll('#bottom-nav .nav-item');
         for (let i = 0; i < navItems.length; i++) {
+          navItems[i].setAttribute('data-haptic-self', 'true');
           navItems[i].addEventListener('click', function () {
             if (runtime.locked && !runtime.demoMode) return;
-            triggerHaptic('tap');
             const nextTab = this.getAttribute('data-tab');
+            if (nextTab !== runtime.activeTab) {
+              triggerHaptic('selection');
+            }
             if (nextTab !== runtime.activeTab && nextTab !== 'vault') {
               pushHistoryStep('tab-' + nextTab);
             }

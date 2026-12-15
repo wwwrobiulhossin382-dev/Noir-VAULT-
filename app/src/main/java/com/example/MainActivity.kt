@@ -281,6 +281,7 @@ class MainActivity : ComponentActivity() {
       overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
       isVerticalScrollBarEnabled = false
       isHorizontalScrollBarEnabled = false
+      isHapticFeedbackEnabled = hardwareController.isHapticEnabled()
 
       settings.apply {
         javaScriptEnabled = true
@@ -659,9 +660,23 @@ class MainActivity : ComponentActivity() {
     fun getActiveLauncherIcon(): String = hardwareController.getActiveLauncherIcon()
 
     @JavascriptInterface
-    fun performHaptic(kind: String?) {
-      hardwareController.performHaptic(webView, kind ?: "tap")
+    fun performHaptic(kind: String?): Boolean {
+      return hardwareController.performHaptic(webView, kind ?: "tap")
     }
+
+    @JavascriptInterface
+    fun setHapticEnabled(enabled: Boolean) {
+      hardwareController.setHapticEnabled(enabled)
+      runOnUiThread {
+        webView?.isHapticFeedbackEnabled = enabled
+      }
+    }
+
+    @JavascriptInterface
+    fun isHapticEnabled(): Boolean = hardwareController.isHapticEnabled()
+
+    @JavascriptInterface
+    fun hasHapticSupport(): Boolean = hardwareController.hasHapticSupport()
 
     @JavascriptInterface
     fun setPreferredLanguage(lang: String?) {

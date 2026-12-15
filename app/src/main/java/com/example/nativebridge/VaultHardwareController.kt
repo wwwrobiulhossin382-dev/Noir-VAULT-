@@ -18,7 +18,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -39,6 +38,8 @@ class VaultHardwareController(
   private val onNetworkChanged: (Boolean, String) -> Unit,
   private val onPanicTriggered: (String) -> Unit
 ) : SensorEventListener {
+
+  val hapticManager = HapticManager(activity)
 
   private val connectivityManager =
     activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -261,34 +262,15 @@ class VaultHardwareController(
     }
   }
 
-  fun performHaptic(view: View?, kind: String) {
-    val target = view ?: return
-    target.post {
-      val feedback = when (kind) {
-        "toggle" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-          HapticFeedbackConstants.KEYBOARD_PRESS
-        } else {
-          HapticFeedbackConstants.VIRTUAL_KEY
-        }
-        "success" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          HapticFeedbackConstants.CONFIRM
-        } else {
-          HapticFeedbackConstants.CONTEXT_CLICK
-        }
-        "error" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          HapticFeedbackConstants.REJECT
-        } else {
-          HapticFeedbackConstants.LONG_PRESS
-        }
-        "heavy" -> HapticFeedbackConstants.LONG_PRESS
-        else -> HapticFeedbackConstants.KEYBOARD_TAP
-      }
-      try {
-        target.performHapticFeedback(feedback)
-      } catch (_: Throwable) {
-      }
-    }
+  fun isHapticEnabled(): Boolean = hapticManager.isEnabled()
+
+  fun setHapticEnabled(enabled: Boolean) {
+    hapticManager.setEnabled(enabled)
   }
+
+  fun hasHapticSupport(): Boolean = hapticManager.hasHardwareSupport()
+
+  fun performHaptic(view: View?, kind: String): Boolean = hapticManager.trigger(view, kind)
 
   fun showPrivacySafeNotification(title: String, body: String, notifId: Int) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
