@@ -7,6 +7,7 @@ import android.content.ClipDescription
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
@@ -226,6 +227,16 @@ class MainActivity : ComponentActivity() {
     webView?.evaluateJavascript("window.__vaultNativeBackground && window.__vaultNativeBackground();", null)
   }
 
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val isNight = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val systemTheme = if (isNight) "dark" else "light"
+    webView?.evaluateJavascript(
+      "window.__vaultSystemThemeChanged && window.__vaultSystemThemeChanged(${JSONObject.quote(systemTheme)});",
+      null
+    )
+  }
+
   override fun onDestroy() {
     hardwareController.unregisterNetworkMonitor()
     pendingFileCallback?.onReceiveValue(null)
@@ -278,9 +289,11 @@ class MainActivity : ComponentActivity() {
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT
       )
+      setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
       overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
       isVerticalScrollBarEnabled = false
       isHorizontalScrollBarEnabled = false
+      isScrollbarFadingEnabled = true
       isHapticFeedbackEnabled = hardwareController.isHapticEnabled()
 
       settings.apply {
