@@ -69,8 +69,7 @@ class NoirAutofillAuthActivity : ComponentActivity() {
     val structure: AssistStructure? = intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE)
     val parsed = structure?.let { NoirAutofillDatasetBuilder.parseStructure(it) }
 
-    val skipBiometric = pickerMode ||
-      !VaultAutofillStore.isRequireAuthBeforeFill(this) ||
+    val skipBiometric = !VaultAutofillStore.isRequireAuthBeforeFill(this) ||
       VaultAutofillStore.isSessionActive() ||
       !canAuthenticateWithPlatform()
 
@@ -176,8 +175,7 @@ class NoirAutofillAuthActivity : ComponentActivity() {
         }
       )
     } catch (_: Throwable) {
-      VaultAutofillStore.markSessionUnlocked()
-      authenticatedState.value = true
+      authErrorState.value = "Biometric prompt failed — tap Unlock Autofill to retry"
     }
   }
 

@@ -203,7 +203,7 @@
     }
 
     /* 5 Selectable Signature Button Click Animations */
-    .btn-anim-clip { overflow: hidden; position: relative; }
+    .btn-anim-clip { overflow: hidden; }
     body.btn-anim-liquid_ripple .btn-anim-fx-active::after,
     .anim-preview-stage[data-anim="liquid_ripple"].btn-anim-fx-active::after {
       content: ''; position: absolute;
@@ -1830,6 +1830,7 @@
         vaultData: null,
         uiPrefs: loadLocalUiPrefs(),
         activeTab: 'vault',
+        pendingWidgetTab: '',
         lockerSubTab: 'notes',
         securitySubTab: 'generator',
         searchQuery: '',
@@ -2039,6 +2040,9 @@
         if (window.AndroidBridge && typeof window.AndroidBridge.setPreferredLanguage === 'function') {
           try { window.AndroidBridge.setPreferredLanguage(langCode); } catch (_e) {}
         }
+        if (window.AndroidBridge && typeof window.AndroidBridge.setSystemUiTheme === 'function') {
+          try { window.AndroidBridge.setSystemUiTheme(resolvedTheme === 'light'); } catch (_e) {}
+        }
         if ((s.iconAppearanceMode || 'auto') === 'auto' && runtime.lastAppliedIconAlias) {
           syncLauncherIconSelection(false);
         }
@@ -2105,8 +2109,26 @@
             return;
           }
           if (typeof window.AndroidBridge.syncAutofillEntries === 'function') {
+            const totpList = Array.isArray(runtime.vaultData.totpAccounts) ? runtime.vaultData.totpAccounts : [];
             const items = (runtime.vaultData.entries || []).map(function (e) {
               const email = (Array.isArray(e.emails) && e.emails[0]) ? e.emails[0] : '';
+              const eTitle = String(e.title || '').trim().toLowerCase();
+              const eUser = String(e.username || email || '').trim().toLowerCase();
+              let eHost = '';
+              try {
+                if (e.url) eHost = new URL(e.url.indexOf('://') >= 0 ? e.url : ('https://' + e.url)).hostname.toLowerCase();
+              } catch (_u) {}
+              const matchedTotp = totpList.find(function (a) {
+                if (!a || !a.secret) return false;
+                const iss = String(a.issuer || '').trim().toLowerCase();
+                const lbl = String(a.label || '').trim().toLowerCase();
+                if (!iss) return false;
+                const issuerMatch = (eTitle && (eTitle.indexOf(iss) >= 0 || iss.indexOf(eTitle) >= 0)) ||
+                  (eHost && eHost.indexOf(iss) >= 0);
+                if (!issuerMatch) return false;
+                if (!lbl || !eUser || lbl.indexOf('@') < 0) return true;
+                return lbl === eUser || lbl.indexOf(eUser) >= 0;
+              });
               return {
                 id: e.id,
                 title: e.title || '',
@@ -2116,7 +2138,7 @@
                 url: e.url || '',
                 domain: '',
                 packageName: '',
-                totpSecret: ''
+                totpSecret: matchedTotp ? String(matchedTotp.secret || '') : ''
               };
             });
             window.AndroidBridge.syncAutofillEntries(JSON.stringify(items));
@@ -3568,10 +3590,6 @@
             const ok = window.AndroidBridge.shareOrSaveFile(filename, mimeType, bytesToBase64(bytes), shareTitle || 'NOIR VAULT');
             return ok ? 'shared' : 'cancelled';
           }
-          if (window.AndroidBridge && mimeType === 'application/json' && typeof window.AndroidBridge.exportJson === 'function') {
-            window.AndroidBridge.exportJson(filename, typeof contentData === 'string' ? contentData : '');
-            return 'bridge';
-          }
           const blob = new Blob([contentData], { type: mimeType });
           if (typeof File === 'function' && navigator.share && typeof navigator.canShare === 'function') {
             try {
@@ -3752,6 +3770,14 @@
         });
       }
 
+      function invalidateActiveGoogleToken() {
+        const activeAcct = runtime.vaultData && (runtime.vaultData.googleAccounts || []).find(function (a) { return a.active; });
+        if (activeAcct) {
+          activeAcct.accessToken = '';
+          activeAcct.expiresAt = 0;
+        }
+      }
+
       async function uploadEncryptedBackupToGoogleDriveWithToken(envelope, accessToken) {
         const filename = 'NOIR-VAULT-backup-' + formatDateStamp() + '.json';
         const boundary = 'noir_vault_boundary_' + bytesToBase64(randomBytes(6)).replace(/[^a-zA-Z0-9]/g, '');
@@ -3767,6 +3793,10 @@
           headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'multipart/related; boundary=' + boundary },
           body: body
         });
+        if (res.status === 401) {
+          invalidateActiveGoogleToken();
+          throw new Error('TOKEN_EXPIRED');
+        }
         if (!res.ok) throw new Error('DRIVE_UPLOAD_FAILED');
         return filename;
       }
@@ -3775,6 +3805,10 @@
         const s = getActiveSettings();
         if (!s.googleBackupEnabled) throw new Error('GOOGLE_CSP_DISABLED');
         const activeAcct = runtime.vaultData && (runtime.vaultData.googleAccounts || []).find(function (a) { return a.active; });
+        if (activeAcct && activeAcct.expiresAt && Date.now() >= (activeAcct.expiresAt - 60000)) {
+          activeAcct.accessToken = '';
+          activeAcct.expiresAt = 0;
+        }
         let token = activeAcct && activeAcct.accessToken ? activeAcct.accessToken : '';
         if (!token) {
           const res = await signInGoogleWithSystemPkce(clientId || s.googleClientId || '', activeAcct ? activeAcct.email : '');
@@ -3787,7 +3821,15 @@
 
       async function uploadEncryptedBackupToGoogleDrive(envelope, clientId) {
         const token = await getActiveGoogleToken(clientId);
-        return await uploadEncryptedBackupToGoogleDriveWithToken(envelope, token);
+        try {
+          return await uploadEncryptedBackupToGoogleDriveWithToken(envelope, token);
+        } catch (err) {
+          if (err && err.message === 'TOKEN_EXPIRED') {
+            const refreshedToken = await getActiveGoogleToken(clientId);
+            return await uploadEncryptedBackupToGoogleDriveWithToken(envelope, refreshedToken);
+          }
+          throw err;
+        }
       }
 
       async function listGoogleDriveBackups(accessToken) {
@@ -3795,7 +3837,10 @@
           method: 'GET',
           headers: { 'Authorization': 'Bearer ' + accessToken }
         });
-        if (res.status === 401) throw new Error('TOKEN_EXPIRED');
+        if (res.status === 401) {
+          invalidateActiveGoogleToken();
+          throw new Error('TOKEN_EXPIRED');
+        }
         if (!res.ok) throw new Error('DRIVE_LIST_FAILED');
         const data = await res.json();
         return Array.isArray(data && data.files) ? data.files : [];
@@ -3806,7 +3851,10 @@
           method: 'GET',
           headers: { 'Authorization': 'Bearer ' + accessToken }
         });
-        if (res.status === 401) throw new Error('TOKEN_EXPIRED');
+        if (res.status === 401) {
+          invalidateActiveGoogleToken();
+          throw new Error('TOKEN_EXPIRED');
+        }
         if (!res.ok) throw new Error('DRIVE_DOWNLOAD_FAILED');
         const txt = await res.text();
         const parsed = JSON.parse(String(txt || '').replace(/^\uFEFF/, '').trim());
@@ -3819,7 +3867,10 @@
           method: 'DELETE',
           headers: { 'Authorization': 'Bearer ' + accessToken }
         });
-        if (res.status === 401) throw new Error('TOKEN_EXPIRED');
+        if (res.status === 401) {
+          invalidateActiveGoogleToken();
+          throw new Error('TOKEN_EXPIRED');
+        }
         if (!res.ok && res.status !== 204 && res.status !== 404) throw new Error('DRIVE_DELETE_FAILED');
         return true;
       }
@@ -3836,6 +3887,7 @@
           } catch (_e) {}
         }
         acct.accessToken = '';
+        acct.expiresAt = 0;
         if (runtime.vaultData && Array.isArray(runtime.vaultData.googleAccounts)) {
           runtime.vaultData.googleAccounts = runtime.vaultData.googleAccounts.filter(function (a) { return a.id !== acct.id; });
           if (runtime.vaultData.googleAccounts.length && !runtime.vaultData.googleAccounts.some(function (a) { return a.active; })) {
@@ -3851,9 +3903,12 @@
         list.forEach(function (a) { a.active = false; });
         const email = (acctObj.email || 'google-user').toLowerCase();
         const existing = list.find(function (a) { return (a.email || '').toLowerCase() === email; });
+        const computedExpiresAt = Number(acctObj.expiresAt) ||
+          (acctObj.expiresIn ? (Date.now() + Number(acctObj.expiresIn) * 1000) : 0);
         if (existing) {
           existing.name = acctObj.name || existing.name || email;
           existing.accessToken = acctObj.accessToken || existing.accessToken || '';
+          if (computedExpiresAt > 0) existing.expiresAt = computedExpiresAt;
           existing.active = true;
           existing.lastSignedInAt = Date.now();
         } else {
@@ -3862,6 +3917,7 @@
             email: acctObj.email || 'Google Account',
             name: acctObj.name || acctObj.email || 'Google User',
             accessToken: acctObj.accessToken || '',
+            expiresAt: computedExpiresAt,
             active: true,
             addedAt: Date.now(),
             lastSignedInAt: Date.now()
@@ -5658,7 +5714,10 @@
           if (Array.isArray(e.customFields)) e.customFields.length = 0;
         }
         if (Array.isArray(runtime.vaultData.devRecords)) {
-          runtime.vaultData.devRecords.forEach(function (d) { d.apiKey = ''; d.secretKey = ''; d.clientId = ''; });
+          runtime.vaultData.devRecords.forEach(function (d) {
+            d.projectName = ''; d.apiKey = ''; d.secretKey = ''; d.clientId = '';
+            d.redirectUri = ''; d.webhookUrl = ''; d.packageId = ''; d.notes = '';
+          });
           runtime.vaultData.devRecords.length = 0;
         }
         if (Array.isArray(runtime.vaultData.notes)) {
@@ -5666,26 +5725,32 @@
           runtime.vaultData.notes.length = 0;
         }
         if (Array.isArray(runtime.vaultData.bankCards)) {
-          runtime.vaultData.bankCards.forEach(function (c) { c.cardNumber = ''; c.cvv = ''; c.pin = ''; });
+          runtime.vaultData.bankCards.forEach(function (c) { c.cardNumber = ''; c.cvv = ''; c.pin = ''; c.holderName = ''; c.bankName = ''; });
           runtime.vaultData.bankCards.length = 0;
         }
         if (Array.isArray(runtime.vaultData.govIds)) {
-          runtime.vaultData.govIds.forEach(function (g) { g.docNumber = ''; g.fullName = ''; });
+          runtime.vaultData.govIds.forEach(function (g) { g.docNumber = ''; g.fullName = ''; g.country = ''; });
           runtime.vaultData.govIds.length = 0;
         }
         if (Array.isArray(runtime.vaultData.totpAccounts)) {
-          runtime.vaultData.totpAccounts.forEach(function (a) { a.secret = ''; });
+          runtime.vaultData.totpAccounts.forEach(function (a) { a.issuer = ''; a.label = ''; a.secret = ''; });
           runtime.vaultData.totpAccounts.length = 0;
         }
         if (Array.isArray(runtime.vaultData.trash)) runtime.vaultData.trash.length = 0;
         if (Array.isArray(runtime.vaultData.googleAccounts)) {
-          runtime.vaultData.googleAccounts.forEach(function (g) { g.accessToken = ''; });
+          runtime.vaultData.googleAccounts.forEach(function (g) { g.accessToken = ''; g.expiresAt = 0; });
           runtime.vaultData.googleAccounts.length = 0;
         }
         if (Array.isArray(runtime.vaultData.sentCapsules)) runtime.vaultData.sentCapsules.length = 0;
         if (Array.isArray(runtime.vaultData.softwareVault)) {
           runtime.vaultData.softwareVault.forEach(function (sw) {
-            sw.name = ''; sw.password = ''; sw.accountId = ''; sw.recoveryInfo = ''; sw.techNotes = ''; sw.notes = '';
+            sw.name = ''; sw.purpose = ''; sw.developer = ''; sw.relatedUrl = '';
+            sw.accountEmail = ''; sw.accountUsername = ''; sw.accountPassword = '';
+            sw.apiOrLicenseKey = ''; sw.installInfo = ''; sw.recoveryInfo = '';
+            sw.techNotes = ''; sw.notes = '';
+            if (Array.isArray(sw.customFields)) sw.customFields.length = 0;
+            if (Array.isArray(sw.links)) sw.links.length = 0;
+            if (Array.isArray(sw.attachments)) sw.attachments.length = 0;
           });
           runtime.vaultData.softwareVault.length = 0;
         }
@@ -5696,6 +5761,10 @@
       function clearAllSecretDomNodes() {
         hideSecureKeyboard(true);
         if (runtime.totpTimer) { clearInterval(runtime.totpTimer); runtime.totpTimer = null; }
+        const confirmOverlay = document.getElementById('confirm-dialog-overlay');
+        if (confirmOverlay && confirmOverlay.parentNode) confirmOverlay.parentNode.removeChild(confirmOverlay);
+        const dirtyOverlay = document.getElementById('dirty-guard-overlay');
+        if (dirtyOverlay && dirtyOverlay.parentNode) dirtyOverlay.parentNode.removeChild(dirtyOverlay);
         const inputs = document.querySelectorAll('input, textarea');
         for (let i = 0; i < inputs.length; i++) inputs[i].value = '';
         runtime.generatorOpts.current = '';
@@ -5734,9 +5803,16 @@
         }
       };
       window.__vaultWidgetLaunchFavorites = function () {
+        runtime.pendingWidgetTab = 'favorites';
         runtime.activeTab = 'vault';
         runtime.sortBy = 'favorites';
-        if (!runtime.locked || runtime.demoMode) renderUnlockedContent();
+        if (window.AndroidBridge && typeof window.AndroidBridge.consumePendingWidgetLaunch === 'function') {
+          try { window.AndroidBridge.consumePendingWidgetLaunch(); } catch (_e) {}
+        }
+        if (!runtime.locked || runtime.demoMode) {
+          runtime.pendingWidgetTab = '';
+          renderUnlockedContent();
+        }
       };
 
       function scheduleLockOnLeave(reason) {
@@ -5910,6 +5986,11 @@
       }
 
       function handleBackNavigation() {
+        const confirmOverlay = document.getElementById('confirm-dialog-overlay');
+        if (confirmOverlay && confirmOverlay.parentNode) {
+          confirmOverlay.parentNode.removeChild(confirmOverlay);
+          return true;
+        }
         const dirtyOverlay = document.getElementById('dirty-guard-overlay');
         if (dirtyOverlay && dirtyOverlay.parentNode) {
           dirtyOverlay.parentNode.removeChild(dirtyOverlay);
@@ -6051,12 +6132,16 @@
       }
 
       function triggerButtonFx(target, pointerEvt, styleOverride) {
-        if (!target || target.matches('input, select, textarea')) return;
+        if (!target || target.matches('input, select, textarea') || (target.closest && target.closest('#secure-keyboard'))) return;
         const s = getActiveSettings();
         if (s.animations === 'off' && !styleOverride) return;
         const style = styleOverride || (VALID_BUTTON_ANIMATIONS.includes(s.buttonAnimation) ? s.buttonAnimation : 'default');
         if (style === 'default') return;
-        if (style === 'liquid_ripple' || style === 'holo_shine') target.classList.add('btn-anim-clip');
+        let addedClip = false;
+        if ((style === 'liquid_ripple' || style === 'holo_shine') && !target.classList.contains('btn-anim-clip')) {
+          target.classList.add('btn-anim-clip');
+          addedClip = true;
+        }
         if (style === 'liquid_ripple' && pointerEvt && typeof pointerEvt.clientX === 'number') {
           const rect = target.getBoundingClientRect();
           if (rect.width > 0 && rect.height > 0) {
@@ -6072,6 +6157,7 @@
         clearTimeout(target._btnFxTimer);
         target._btnFxTimer = setTimeout(function () {
           target.classList.remove('btn-anim-fx-active');
+          if (addedClip) target.classList.remove('btn-anim-clip');
         }, 480);
         if (style === 'pulse_haptic' && !styleOverride && isGlobalHapticEnabled()) {
           setTimeout(function () {
@@ -6110,6 +6196,7 @@
         document.addEventListener('pointerdown', function (e) {
           const target = e.target && e.target.closest ? e.target.closest(selector) : null;
           if (!target) return;
+          if (target.closest && target.closest('#secure-keyboard')) return;
           if (target.style && target.style.cursor === 'default') return;
           releasePressed();
           pressedEl = target;
@@ -6203,11 +6290,12 @@
           runtime.modalCloseTimer = null;
         }
         const root = document.getElementById('modal-root');
+        const wasModalOpen = runtime.modalOpen && !root.classList.contains('hidden') && !root.classList.contains('closing');
         root.innerHTML = '';
         root.className = 'modal-backdrop';
         runtime.modalOpen = true;
         runtime.dirtyFormGuard = (opts && opts.onAttemptClose) || null;
-        pushHistoryStep('modal');
+        if (!wasModalOpen) pushHistoryStep('modal');
 
         function attemptClose() {
           if (typeof runtime.dirtyFormGuard === 'function') runtime.dirtyFormGuard();
@@ -6280,6 +6368,51 @@
       }
 
       function showConfirmModal(title, message, confirmLabel, isDanger, onConfirm) {
+        if (runtime.modalOpen) {
+          const existingConfirm = document.getElementById('confirm-dialog-overlay');
+          if (existingConfirm && existingConfirm.parentNode) existingConfirm.parentNode.removeChild(existingConfirm);
+          const dismissOverlay = function () {
+            if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+          };
+          const overlay = el('div', {
+            id: 'confirm-dialog-overlay',
+            className: 'modal-backdrop',
+            style: 'z-index:82;align-items:center;padding:16px;'
+          }, [
+            el('div', {
+              className: 'modal-sheet',
+              role: 'dialog',
+              'aria-modal': 'true',
+              style: 'border-radius:24px;max-width:440px;'
+            }, [
+              el('div', { className: 'modal-header' }, [
+                el('h2', { className: 'modal-title', style: 'text-align:left;', textContent: title }),
+                el('button', {
+                  type: 'button', className: 'btn-icon',
+                  'aria-label': t('close'),
+                  onClick: dismissOverlay
+                }, createSvgIcon('close', 18))
+              ]),
+              el('div', { className: 'modal-body' }, [
+                el('p', { style: 'margin:0;color:var(--text-muted);font-size:14px;', textContent: message })
+              ]),
+              el('div', { className: 'modal-footer' }, [
+                el('button', { type: 'button', className: 'btn-secondary', textContent: t('cancel'), onClick: dismissOverlay }),
+                el('button', {
+                  type: 'button',
+                  className: isDanger ? 'btn-danger' : 'btn-primary',
+                  style: isDanger ? '' : 'width:auto;flex:1;',
+                  textContent: confirmLabel,
+                  onClick: function () { dismissOverlay(); onConfirm(); }
+                })
+              ])
+            ])
+          ]);
+          overlay.addEventListener('click', function (e) { if (e.target === overlay) dismissOverlay(); });
+          document.body.appendChild(overlay);
+          triggerHaptic('tap');
+          return;
+        }
         openModal(
           title,
           el('p', { style: 'margin:0;color:var(--text-muted);font-size:14px;', textContent: message }),
@@ -7032,7 +7165,13 @@
         runtime.biometricFailedAttempts = 0;
         runtime.lockoutUntil = 0;
         const cfgTab = runtime.vaultData && runtime.vaultData.settings && runtime.vaultData.settings.defaultTab;
-        runtime.activeTab = ['vault', 'software', 'locker', 'security'].includes(cfgTab) ? cfgTab : 'vault';
+        if (runtime.pendingWidgetTab === 'favorites') {
+          runtime.pendingWidgetTab = '';
+          runtime.activeTab = 'vault';
+          runtime.sortBy = 'favorites';
+        } else {
+          runtime.activeTab = ['vault', 'software', 'locker', 'security'].includes(cfgTab) ? cfgTab : 'vault';
+        }
         rebuildSearchIndex();
         syncWidgetFavorites();
         syncAndroidHardwareControls();
@@ -8660,16 +8799,25 @@
             const tpSel = el('select', { style: 'width:110px;' }, CUSTOM_FIELD_TYPES.map(function (tp) {
               return el('option', { value: tp, textContent: tCustomFieldType(tp), selected: (cf.type || 'text') === tp });
             }));
+            const isSecure = cf.type === 'secret' || cf.type === 'pin';
             const valIn = el('input', {
-              type: (cf.type === 'secret' || cf.type === 'pin') ? 'password' : 'text',
+              type: isSecure ? 'password' : (cf.type === 'url' ? 'url' : 'text'),
               placeholder: tr('Field value', 'মান'), autocomplete: 'off', value: cf.value || '',
-              'data-secure-kbd': (cf.type === 'secret' || cf.type === 'pin') ? 'true' : undefined
+              'data-secure-kbd': isSecure ? 'true' : undefined,
+              'data-kbd-mode': cf.type === 'pin' ? 'numeric' : undefined
             });
             lblIn.addEventListener('input', function () { cf.label = lblIn.value; markDirty(); });
             tpSel.addEventListener('change', function () {
+              const prevType = cf.type || 'text';
+              const wasSecure = prevType === 'secret' || prevType === 'pin';
               cf.type = tpSel.value;
-              valIn.type = (cf.type === 'secret' || cf.type === 'pin') ? 'password' : 'text';
+              const nowSecure = cf.type === 'secret' || cf.type === 'pin';
               markDirty();
+              if (wasSecure || nowSecure) {
+                renderSwCustomFields();
+              } else {
+                valIn.type = cf.type === 'url' ? 'url' : 'text';
+              }
             });
             valIn.addEventListener('input', function () { cf.value = valIn.value; markDirty(); });
             customFieldsWrap.appendChild(el('div', { className: 'card', style: 'padding:10px;gap:8px;' }, [
@@ -9744,7 +9892,11 @@
             const redirIn = el('input', { type: 'text', className: 'mono', placeholder: tr('Redirect URI', 'রিডাইরেক্ট URI'), autocomplete: 'off', value: existing ? existing.redirectUri : '' });
             const pkgIn = el('input', { type: 'text', className: 'mono', placeholder: 'Package ID (e.g. com.app.id)', autocomplete: 'off', value: existing ? existing.packageId : '' });
             const webhookIn = el('input', { type: 'text', className: 'mono', placeholder: 'Webhook URL', autocomplete: 'off', value: existing ? existing.webhookUrl : '' });
-            const notesIn = el('textarea', { placeholder: tr('Deployment notes, SHA-1/SHA-256 hints...', 'ডিপ্লয়মেন্ট নোট, SHA-1/SHA-256 তথ্য...'), autocomplete: 'off' });
+            const notesIn = el('textarea', {
+              placeholder: tr('Deployment notes, SHA-1/SHA-256 hints...', 'ডিপ্লয়মেন্ট নোট, SHA-1/SHA-256 তথ্য...'),
+              autocomplete: 'off',
+              'data-secure-kbd': 'true', 'data-allow-paste': 'true', 'data-secret-toggle': 'false'
+            });
             notesIn.value = existing ? existing.notes : '';
             const errEl = el('div', { className: 'alert alert-danger hidden' });
 
@@ -12896,11 +13048,13 @@
           value: existingEntry && Array.isArray(existingEntry.tags) ? existingEntry.tags.join(', ') : ''
         });
         const recoveryKeysInput = el('textarea', {
-          placeholder: tr('Backup codes or recovery keys (one per line or comma separated)', 'ব্যাকআপ কোড বা রিকভারি কী (প্রতি লাইনে বা কমা দিয়ে)'), autocomplete: 'off'
+          placeholder: tr('Backup codes or recovery keys (one per line or comma separated)', 'ব্যাকআপ কোড বা রিকভারি কী (প্রতি লাইনে বা কমা দিয়ে)'), autocomplete: 'off',
+          'data-secure-kbd': 'true', 'data-allow-paste': 'true', 'data-secret-toggle': 'false'
         });
         recoveryKeysInput.value = existingEntry && Array.isArray(existingEntry.recoveryKeys) ? existingEntry.recoveryKeys.join('\n') : '';
         const securityInfoInput = el('input', {
           type: 'text', placeholder: tr('Security question, TOTP backup note, hardware key...', 'সিকিউরিটি প্রশ্ন, TOTP নোট, হার্ডওয়্যার কী...'), autocomplete: 'off',
+          'data-secure-kbd': 'true', 'data-allow-paste': 'true', 'data-secret-toggle': 'false',
           value: existingEntry ? (existingEntry.securityInfo || '') : ''
         });
         const expiryDateInput = el('input', { type: 'date', value: existingEntry ? (existingEntry.expiryDate || '') : '' });
@@ -12920,15 +13074,25 @@
             const typeSel = el('select', { style: 'width:110px;' }, CUSTOM_FIELD_TYPES.map(function (tp) {
               return el('option', { value: tp, textContent: tCustomFieldType(tp), selected: (cf.type || 'text') === tp });
             }));
+            const isSecure = cf.type === 'secret' || cf.type === 'pin';
             const valIn = el('input', {
-              type: (cf.type === 'secret' || cf.type === 'pin') ? 'password' : 'text',
-              placeholder: tr('Field value', 'ফিল্ডের মান'), autocomplete: 'off', value: cf.value || ''
+              type: isSecure ? 'password' : (cf.type === 'url' ? 'url' : 'text'),
+              placeholder: tr('Field value', 'ফিল্ডের মান'), autocomplete: 'off', value: cf.value || '',
+              'data-secure-kbd': isSecure ? 'true' : undefined,
+              'data-kbd-mode': cf.type === 'pin' ? 'numeric' : undefined
             });
             lblIn.addEventListener('input', function () { cf.label = lblIn.value; isDirty = true; });
             typeSel.addEventListener('change', function () {
+              const prevType = cf.type || 'text';
+              const wasSecure = prevType === 'secret' || prevType === 'pin';
               cf.type = typeSel.value;
-              valIn.type = (cf.type === 'secret' || cf.type === 'pin') ? 'password' : 'text';
+              const nowSecure = cf.type === 'secret' || cf.type === 'pin';
               isDirty = true;
+              if (wasSecure || nowSecure) {
+                renderCustomFieldsEditor();
+              } else {
+                valIn.type = cf.type === 'url' ? 'url' : 'text';
+              }
             });
             valIn.addEventListener('input', function () { cf.value = valIn.value; isDirty = true; });
             const rmBtn = el('button', {
@@ -12940,6 +13104,7 @@
               valIn
             ]));
           });
+          attachSecureFieldsInContainer(customFieldsWrap);
         }
         renderCustomFieldsEditor();
 
@@ -13366,6 +13531,7 @@
             checked: s.autofillSyncEnabled !== false,
             onToggle: async function (next) {
               s.autofillSyncEnabled = next;
+              runtime.uiPrefs = Object.assign(defaultSettings(), s);
               saveLocalUiPrefs(s);
               syncAutofillIndexWithVault();
               await persistVaultChanges(false);
@@ -13381,6 +13547,7 @@
             checked: s.autofillRequireAuth !== false,
             onToggle: async function (next) {
               s.autofillRequireAuth = next;
+              runtime.uiPrefs = Object.assign(defaultSettings(), s);
               saveLocalUiPrefs(s);
               syncAndroidHardwareControls();
               await persistVaultChanges(false);
@@ -14387,6 +14554,16 @@
             saveLocalUiPrefs(runtime.uiPrefs);
           } else if (window.AndroidBridge && typeof window.AndroidBridge.setHapticEnabled === 'function') {
             window.AndroidBridge.setHapticEnabled(runtime.uiPrefs.hapticFeedback !== false);
+          }
+        } catch (_e) {}
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.consumePendingWidgetLaunch === 'function') {
+            const pendingTab = window.AndroidBridge.consumePendingWidgetLaunch();
+            if (pendingTab === 'favorites') {
+              runtime.pendingWidgetTab = 'favorites';
+              runtime.activeTab = 'vault';
+              runtime.sortBy = 'favorites';
+            }
           }
         } catch (_e) {}
         setupLifecycleListeners();

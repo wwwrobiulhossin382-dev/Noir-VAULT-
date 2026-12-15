@@ -116,12 +116,18 @@ object NoirAutofillDatasetBuilder {
   ): Dataset? {
     val identity = entry.username.ifBlank { entry.email }
     val password = entry.password
-    if (identity.isBlank() && password.isBlank()) return null
+    val otpCode = if (parsed.otpIds.isNotEmpty() && entry.totpSecret.isNotBlank()) {
+      generateTotpCode(entry.totpSecret)
+    } else {
+      ""
+    }
+    if (identity.isBlank() && password.isBlank() && otpCode.isBlank()) return null
 
+    val badge = if (otpCode.isNotBlank() && parsed.passwordIds.isEmpty()) "OTP" else "NOIR"
     val presentation = RemoteViews(context.packageName, R.layout.noir_autofill_dataset_item).apply {
       setTextViewText(R.id.autofill_title, entry.title)
       setTextViewText(R.id.autofill_subtitle, maskIdentity(identity.ifBlank { entry.domain.ifBlank { "Vault credential" } }))
-      setTextViewText(R.id.autofill_badge, "NOIR")
+      setTextViewText(R.id.autofill_badge, badge)
     }
 
     val builder = Dataset.Builder(presentation)
@@ -139,8 +145,62 @@ object NoirAutofillDatasetBuilder {
         hasValue = true
       }
     }
+    if (otpCode.isNotBlank()) {
+      parsed.otpIds.forEach { id ->
+        builder.setValue(id, AutofillValue.forText(otpCode))
+        hasValue = true
+      }
+    }
     if (!hasValue) return null
     return builder.build()
+  }
+
+  internal fun generateTotpCode(secretRaw: String, timeMillis: Long = System.currentTimeMillis()): String {
+    val clean = secretRaw.uppercase().replace(Regex("[^A-Z2-7]"), "")
+    if (clean.isEmpty()) return ""
+    val keyBytes = decodeBase32(clean)
+    if (keyBytes.isEmpty()) return ""
+    return try {
+      val counter = (timeMillis / 1000L) / 30L
+      val msg = ByteArray(8)
+      var v = counter
+      for (i in 7 downTo 0) {
+        msg[i] = (v and 0xffL).toByte()
+        v = v ushr 8
+      }
+      val mac = javax.crypto.Mac.getInstance("HmacSHA1")
+      mac.init(javax.crypto.spec.SecretKeySpec(keyBytes, "HmacSHA1"))
+      val hash = mac.doFinal(msg)
+      val offset = hash[hash.size - 1].toInt() and 0x0f
+      val binary = ((hash[offset].toInt() and 0x7f) shl 24) or
+        ((hash[offset + 1].toInt() and 0xff) shl 16) or
+        ((hash[offset + 2].toInt() and 0xff) shl 8) or
+        (hash[offset + 3].toInt() and 0xff)
+      val otp = binary % 1_000_000
+      otp.toString().padStart(6, '0')
+    } catch (_: Throwable) {
+      ""
+    } finally {
+      keyBytes.fill(0)
+    }
+  }
+
+  private fun decodeBase32(clean: String): ByteArray {
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    val out = ArrayList<Byte>((clean.length * 5) / 8 + 1)
+    var buffer = 0
+    var bitsLeft = 0
+    for (ch in clean) {
+      val idx = alphabet.indexOf(ch)
+      if (idx < 0) continue
+      buffer = (buffer shl 5) or idx
+      bitsLeft += 5
+      if (bitsLeft >= 8) {
+        out.add(((buffer shr (bitsLeft - 8)) and 0xff).toByte())
+        bitsLeft -= 8
+      }
+    }
+    return out.toByteArray()
   }
 
   fun buildPresentation(context: Context, title: String, subtitle: String, badge: String): RemoteViews {

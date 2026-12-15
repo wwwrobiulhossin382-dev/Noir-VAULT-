@@ -16,6 +16,8 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -39,6 +41,7 @@ class VaultGoogleAuthHelper(
   private var pendingPkceVerifier: String? = null
   private var pendingPkceState: String? = null
   private var pendingPkceCallback: ((Boolean, String, String) -> Unit)? = null
+  private var resumeCancelJob: Job? = null
 
   fun signInWithCredentialManager(
     webClientId: String,
@@ -112,6 +115,8 @@ class VaultGoogleAuthHelper(
     val state = generateRandomUrlSafe(16)
     val redirectUri = "${BuildConfig.APPLICATION_ID}:/oauth2redirect"
 
+    resumeCancelJob?.cancel()
+    resumeCancelJob = null
     pendingPkceReqId = reqId
     pendingPkceClientId = cleanId
     pendingPkceVerifier = verifier
@@ -237,7 +242,20 @@ class VaultGoogleAuthHelper(
     return true
   }
 
+  fun onActivityResumed() {
+    if (pendingPkceCallback == null) return
+    resumeCancelJob?.cancel()
+    resumeCancelJob = scope.launch(Dispatchers.Main) {
+      delay(700L)
+      val cb = pendingPkceCallback ?: return@launch
+      clearPkcePending()
+      cb(false, "", "OAUTH_CANCELLED")
+    }
+  }
+
   private fun clearPkcePending() {
+    resumeCancelJob?.cancel()
+    resumeCancelJob = null
     pendingPkceReqId = null
     pendingPkceClientId = null
     pendingPkceVerifier = null

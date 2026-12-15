@@ -43,6 +43,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,6 +70,8 @@ class MainActivity : ComponentActivity() {
   private var pendingBridgeImportReqId: String? = null
   private var pendingMediaImportReqId: String? = null
   private var pendingPermReqId: String? = null
+  private var pendingWidgetFavorites = false
+  private var isLightThemeState by mutableStateOf(false)
   private var fallbackReloaded = false
 
   private lateinit var securityBridge: VaultSecurityBridge
@@ -168,20 +173,21 @@ class MainActivity : ComponentActivity() {
     )
 
     securityBridge.applyScreenshotProtection(securityBridge.isScreenshotProtectionEnabled())
-    enableEdgeToEdge(
-      statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-      navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-    )
+    isLightThemeState = getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+      .getBoolean(KEY_IS_LIGHT_THEME, false)
+    pendingWidgetFavorites = intent?.getStringExtra("open_tab") == "favorites"
+    applyNativeSystemBars(isLightThemeState)
     onBackPressedDispatcher.addCallback(this, backCallback)
     cleanupExportCache()
     configureServiceWorkerAssets()
     hardwareController.registerNetworkMonitor()
 
     setContent {
+      val rootBg = if (isLightThemeState) Color(0xFFEEF4F0) else Color(0xFF03110C)
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(Color(0xFF03110C))
+          .background(rootBg)
           .windowInsetsPadding(WindowInsets.systemBars)
           .imePadding()
       ) {
@@ -200,7 +206,11 @@ class MainActivity : ComponentActivity() {
     googleAuthHelper.handleRedirectIntent(intent)
     val openTab = intent.getStringExtra("open_tab")
     if (openTab == "favorites") {
-      webView?.evaluateJavascript("window.__vaultWidgetLaunchFavorites && window.__vaultWidgetLaunchFavorites();", null)
+      pendingWidgetFavorites = true
+      webView?.evaluateJavascript(
+        "if (window.__vaultWidgetLaunchFavorites) { window.__vaultWidgetLaunchFavorites(); }",
+        null
+      )
     }
   }
 
@@ -209,6 +219,7 @@ class MainActivity : ComponentActivity() {
     webView?.onResume()
     hardwareController.setForegroundState(true)
     hardwareController.pushCurrentNetworkState()
+    googleAuthHelper.onActivityResumed()
   }
 
   override fun onPause() {
@@ -239,10 +250,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onDestroy() {
     hardwareController.unregisterNetworkMonitor()
-    pendingFileCallback?.onReceiveValue(null)
-    pendingFileCallback = null
-    pendingBridgeImportReqId = null
-    pendingMediaImportReqId = null
+    cancelPendingPickerRequests()
     pendingPermReqId = null
     webView?.apply {
       removeJavascriptInterface("AndroidBridge")
@@ -251,6 +259,33 @@ class MainActivity : ComponentActivity() {
     webView = null
     cleanupExportCache()
     super.onDestroy()
+  }
+
+  private fun applyNativeSystemBars(isLight: Boolean) {
+    val barStyle = if (isLight) {
+      SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+    } else {
+      SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+    }
+    enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+  }
+
+  private fun cancelPendingPickerRequests() {
+    val oldFileCb = pendingFileCallback
+    pendingFileCallback = null
+    oldFileCb?.onReceiveValue(null)
+
+    val oldBridgeReqId = pendingBridgeImportReqId
+    pendingBridgeImportReqId = null
+    if (oldBridgeReqId != null) {
+      dispatchJsCallback("__vaultImportFileCallback", oldBridgeReqId, false, "", "CANCELLED")
+    }
+
+    val oldMediaReqId = pendingMediaImportReqId
+    pendingMediaImportReqId = null
+    if (oldMediaReqId != null) {
+      dispatchJsCallback("__vaultMediaPickCallback", oldMediaReqId, false, "", "CANCELLED")
+    }
   }
 
   private fun handleMediaPickerResult(reqId: String, uri: Uri?) {
@@ -284,7 +319,7 @@ class MainActivity : ComponentActivity() {
   @SuppressLint("SetJavaScriptEnabled")
   private fun createNoirWebView(context: Context): WebView {
     val wv = WebView(context).apply {
-      setBackgroundColor(AndroidColor.parseColor("#03110C"))
+      setBackgroundColor(AndroidColor.parseColor(if (isLightThemeState) "#EEF4F0" else "#03110C"))
       layoutParams = ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT
@@ -324,6 +359,16 @@ class MainActivity : ComponentActivity() {
           return !(uri.scheme == "https" && uri.host == APP_HOST)
         }
 
+        override fun onPageFinished(view: WebView?, url: String?) {
+          super.onPageFinished(view, url)
+          if (pendingWidgetFavorites) {
+            view?.evaluateJavascript(
+              "if (window.__vaultWidgetLaunchFavorites) { window.__vaultWidgetLaunchFavorites(); }",
+              null
+            )
+          }
+        }
+
         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
           if (request?.isForMainFrame == true && !fallbackReloaded && view != null) {
             fallbackReloaded = true
@@ -361,10 +406,8 @@ class MainActivity : ComponentActivity() {
           filePathCallback: ValueCallback<Array<Uri>>?,
           fileChooserParams: FileChooserParams?
         ): Boolean {
-          pendingFileCallback?.onReceiveValue(null)
+          cancelPendingPickerRequests()
           pendingFileCallback = filePathCallback
-          pendingBridgeImportReqId = null
-          pendingMediaImportReqId = null
           return try {
             openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             true
@@ -492,9 +535,7 @@ class MainActivity : ComponentActivity() {
     @JavascriptInterface
     fun pickBackupFile(reqId: String) {
       runOnUiThread {
-        pendingFileCallback?.onReceiveValue(null)
-        pendingFileCallback = null
-        pendingMediaImportReqId = null
+        cancelPendingPickerRequests()
         pendingBridgeImportReqId = reqId
         try {
           openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -508,7 +549,7 @@ class MainActivity : ComponentActivity() {
     @JavascriptInterface
     fun pickEncryptedMedia(reqId: String, mode: String) {
       runOnUiThread {
-        pendingBridgeImportReqId = null
+        cancelPendingPickerRequests()
         pendingMediaImportReqId = reqId
         try {
           when (mode) {
@@ -697,6 +738,29 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
+    fun setSystemUiTheme(isLight: Boolean) {
+      getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(KEY_IS_LIGHT_THEME, isLight)
+        .apply()
+      runOnUiThread {
+        isLightThemeState = isLight
+        applyNativeSystemBars(isLight)
+        webView?.setBackgroundColor(AndroidColor.parseColor(if (isLight) "#EEF4F0" else "#03110C"))
+      }
+    }
+
+    @JavascriptInterface
+    fun consumePendingWidgetLaunch(): String {
+      return if (pendingWidgetFavorites) {
+        pendingWidgetFavorites = false
+        "favorites"
+      } else {
+        ""
+      }
+    }
+
+    @JavascriptInterface
     fun updateWidgetFavorites(count: Int, titlesCsv: String) {
       NoirWidgetProvider.saveSummaryAndUpdate(this@MainActivity, count, titlesCsv)
     }
@@ -798,5 +862,7 @@ class MainActivity : ComponentActivity() {
   companion object {
     private const val APP_HOST = "appassets.androidplatform.net"
     private const val APP_ENTRY_URL = "https://$APP_HOST/index.html"
+    private const val UI_PREFS_NAME = "noir_ui_native_prefs"
+    private const val KEY_IS_LIGHT_THEME = "is_light_theme"
   }
 }

@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.autofill.NoirAutofillDatasetBuilder
 import com.example.vault.VaultCrypto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,5 +42,13 @@ class ExampleUnitTest {
     val strength = VaultCrypto.evaluatePasswordStrength(generated)
     assertFalse(strength.isWeak)
     assertTrue(strength.bits >= 80)
+  }
+
+  @Test
+  fun totpGeneratorMatchesRfc6238TestVectors() {
+    val base32Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    assertEquals("287082", NoirAutofillDatasetBuilder.generateTotpCode(base32Secret, 59_000L))
+    assertEquals("081804", NoirAutofillDatasetBuilder.generateTotpCode(base32Secret, 1111111109_000L))
+    assertEquals("", NoirAutofillDatasetBuilder.generateTotpCode("   ", 59_000L))
   }
 }
