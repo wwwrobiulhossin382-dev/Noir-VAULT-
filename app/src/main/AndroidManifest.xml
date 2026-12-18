@@ -266,11 +266,18 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.ACTION_QUICK_LOCK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/noir_vault_widget_info" />
         </receiver>
+
+        <activity
+            android:name=".scanner.DocumentScannerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.NoirVault" />
 
         <activity
             android:name=".autofill.NoirAutofillAuthActivity"

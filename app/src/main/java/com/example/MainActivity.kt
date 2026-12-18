@@ -2,10 +2,13 @@ package com.example
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
@@ -54,10 +57,12 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.example.autofill.VaultAutofillStore
 import com.example.nativebridge.NoirWidgetProvider
+import com.example.nativebridge.VaultDocumentHelper
 import com.example.nativebridge.VaultGoogleAuthHelper
 import com.example.nativebridge.VaultHardwareController
 import com.example.nativebridge.VaultMediaVaultStore
 import com.example.nativebridge.VaultSecurityBridge
+import com.example.scanner.DocumentScannerActivity
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -69,8 +74,13 @@ class MainActivity : ComponentActivity() {
   private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
   private var pendingBridgeImportReqId: String? = null
   private var pendingMediaImportReqId: String? = null
+  private var pendingMediaProfileId: String = "default"
+  private var pendingScannerReqId: String? = null
   private var pendingPermReqId: String? = null
   private var pendingWidgetFavorites = false
+  private var pendingQuickLock = false
+  private var screenOffLockEnabled = true
+  private var screenOffReceiverRegistered = false
   private var isLightThemeState by mutableStateOf(false)
   private var fallbackReloaded = false
 
@@ -129,6 +139,38 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private val documentScannerLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val reqId = pendingScannerReqId
+    pendingScannerReqId = null
+    if (reqId == null) return@registerForActivityResult
+    val json = if (result.resultCode == Activity.RESULT_OK) {
+      result.data?.getStringExtra(DocumentScannerActivity.EXTRA_SCAN_RESULT_JSON) ?: ""
+    } else ""
+    if (json.isNotEmpty()) {
+      dispatchJsCallback("__vaultScannerCallback", reqId, true, json, "")
+    } else {
+      dispatchJsCallback("__vaultScannerCallback", reqId, false, "", "CANCELLED")
+    }
+  }
+
+  private val screenOffReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+      if (!screenOffLockEnabled) return
+      VaultAutofillStore.lockSession()
+      cleanupExportCache()
+      NoirWidgetProvider.setLockedState(this@MainActivity, true)
+      runOnUiThread {
+        webView?.evaluateJavascript(
+          "window.__vaultScreenOffLock && window.__vaultScreenOffLock();",
+          null
+        )
+      }
+    }
+  }
+
   private val backCallback = object : OnBackPressedCallback(true) {
     override fun handleOnBackPressed() {
       val view = webView
@@ -173,14 +215,29 @@ class MainActivity : ComponentActivity() {
     )
 
     securityBridge.applyScreenshotProtection(securityBridge.isScreenshotProtectionEnabled())
-    isLightThemeState = getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
-      .getBoolean(KEY_IS_LIGHT_THEME, false)
+    val uiPrefs = getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+    isLightThemeState = uiPrefs.getBoolean(KEY_IS_LIGHT_THEME, false)
+    screenOffLockEnabled = uiPrefs.getBoolean(KEY_SCREEN_OFF_LOCK, true)
     pendingWidgetFavorites = intent?.getStringExtra("open_tab") == "favorites"
+    pendingQuickLock = intent?.getBooleanExtra("quick_lock", false) == true
+    if (pendingQuickLock) {
+      VaultAutofillStore.lockSession()
+    }
     applyNativeSystemBars(isLightThemeState)
     onBackPressedDispatcher.addCallback(this, backCallback)
     cleanupExportCache()
     configureServiceWorkerAssets()
     hardwareController.registerNetworkMonitor()
+    try {
+      ContextCompat.registerReceiver(
+        this,
+        screenOffReceiver,
+        IntentFilter(Intent.ACTION_SCREEN_OFF),
+        ContextCompat.RECEIVER_NOT_EXPORTED
+      )
+      screenOffReceiverRegistered = true
+    } catch (_: Throwable) {
+    }
 
     setContent {
       val rootBg = if (isLightThemeState) Color(0xFFEEF4F0) else Color(0xFF03110C)
@@ -204,6 +261,16 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     googleAuthHelper.handleRedirectIntent(intent)
+    if (intent.getBooleanExtra("quick_lock", false)) {
+      pendingQuickLock = false
+      VaultAutofillStore.lockSession()
+      cleanupExportCache()
+      webView?.evaluateJavascript(
+        "if (window.__vaultEmergencyLock) { window.__vaultEmergencyLock('widget'); }",
+        null
+      )
+      return
+    }
     val openTab = intent.getStringExtra("open_tab")
     if (openTab == "favorites") {
       pendingWidgetFavorites = true
@@ -249,6 +316,13 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onDestroy() {
+    if (screenOffReceiverRegistered) {
+      try {
+        unregisterReceiver(screenOffReceiver)
+      } catch (_: Throwable) {
+      }
+      screenOffReceiverRegistered = false
+    }
     hardwareController.unregisterNetworkMonitor()
     cancelPendingPickerRequests()
     pendingPermReqId = null
@@ -286,6 +360,12 @@ class MainActivity : ComponentActivity() {
     if (oldMediaReqId != null) {
       dispatchJsCallback("__vaultMediaPickCallback", oldMediaReqId, false, "", "CANCELLED")
     }
+
+    val oldScanReqId = pendingScannerReqId
+    pendingScannerReqId = null
+    if (oldScanReqId != null) {
+      dispatchJsCallback("__vaultScannerCallback", oldScanReqId, false, "", "CANCELLED")
+    }
   }
 
   private fun handleMediaPickerResult(reqId: String, uri: Uri?) {
@@ -293,9 +373,10 @@ class MainActivity : ComponentActivity() {
       dispatchJsCallback("__vaultMediaPickCallback", reqId, false, "", "CANCELLED")
       return
     }
+    val profileId = pendingMediaProfileId
     Thread {
       try {
-        val meta = mediaVaultStore.importFromUri(uri)
+        val meta = mediaVaultStore.importFromUri(uri, profileId)
         dispatchJsCallback("__vaultMediaPickCallback", reqId, true, meta.toString(), "")
       } catch (t: Throwable) {
         dispatchJsCallback("__vaultMediaPickCallback", reqId, false, "", t.message ?: "MEDIA_IMPORT_FAILED")
@@ -361,6 +442,13 @@ class MainActivity : ComponentActivity() {
 
         override fun onPageFinished(view: WebView?, url: String?) {
           super.onPageFinished(view, url)
+          if (pendingQuickLock) {
+            pendingQuickLock = false
+            view?.evaluateJavascript(
+              "if (window.__vaultEmergencyLock) { window.__vaultEmergencyLock('widget'); }",
+              null
+            )
+          }
           if (pendingWidgetFavorites) {
             view?.evaluateJavascript(
               "if (window.__vaultWidgetLaunchFavorites) { window.__vaultWidgetLaunchFavorites(); }",
@@ -464,6 +552,7 @@ class MainActivity : ComponentActivity() {
   private fun cleanupExportCache() {
     try {
       File(cacheDir, "exports").listFiles()?.forEach { it.delete() }
+      File(cacheDir, "doc_preview").listFiles()?.forEach { it.delete() }
     } catch (_: Throwable) {
     }
   }
@@ -548,14 +637,29 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun pickEncryptedMedia(reqId: String, mode: String) {
+      pickEncryptedMediaForProfile(reqId, mode, "default")
+    }
+
+    @JavascriptInterface
+    fun pickEncryptedMediaForProfile(reqId: String, mode: String, profileId: String?) {
       runOnUiThread {
         cancelPendingPickerRequests()
         pendingMediaImportReqId = reqId
+        pendingMediaProfileId = VaultSecurityBridge.sanitizeProfileId(profileId)
         try {
           when (mode) {
             "photo" -> pickVisualMediaLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             "video" -> pickVisualMediaLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
             "photo_video" -> pickVisualMediaLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            "document" -> openBackupLauncher.launch(
+              arrayOf(
+                "application/pdf",
+                "application/msword",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "text/plain",
+                "image/*"
+              )
+            )
             else -> openBackupLauncher.launch(arrayOf("*/*"))
           }
         } catch (_: Throwable) {
@@ -566,9 +670,13 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun readEncryptedMediaDataUrl(mediaId: String, mimeType: String): String {
+    fun readEncryptedMediaDataUrl(mediaId: String, mimeType: String): String =
+      readEncryptedMediaForProfile(mediaId, mimeType, "default")
+
+    @JavascriptInterface
+    fun readEncryptedMediaForProfile(mediaId: String, mimeType: String, profileId: String?): String {
       return try {
-        val plain = mediaVaultStore.decryptBytes(mediaId)
+        val plain = mediaVaultStore.decryptBytes(mediaId, profileId ?: "default")
         val out = "data:${mimeType.ifBlank { "application/octet-stream" }};base64," +
           Base64.encodeToString(plain, Base64.NO_WRAP)
         plain.fill(0)
@@ -579,10 +687,14 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun exportEncryptedMedia(mediaId: String, filename: String, mimeType: String): Boolean {
+    fun exportEncryptedMedia(mediaId: String, filename: String, mimeType: String): Boolean =
+      exportEncryptedMediaForProfile(mediaId, filename, mimeType, "default")
+
+    @JavascriptInterface
+    fun exportEncryptedMediaForProfile(mediaId: String, filename: String, mimeType: String, profileId: String?): Boolean {
       return try {
         cleanupExportCache()
-        val plain = mediaVaultStore.decryptBytes(mediaId)
+        val plain = mediaVaultStore.decryptBytes(mediaId, profileId ?: "default")
         val exportDir = File(cacheDir, "exports").apply { mkdirs() }
         val safeName = filename.ifBlank { "vault_file.bin" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val outFile = File(exportDir, safeName)
@@ -596,15 +708,77 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun deleteEncryptedMedia(mediaId: String): Boolean = mediaVaultStore.deleteMedia(mediaId)
+    fun deleteEncryptedMedia(mediaId: String): Boolean = mediaVaultStore.deleteMedia(mediaId, "default")
+
+    @JavascriptInterface
+    fun deleteEncryptedMediaForProfile(mediaId: String, profileId: String?): Boolean =
+      mediaVaultStore.deleteMedia(mediaId, profileId ?: "default")
 
     @JavascriptInterface
     fun purgeAllEncryptedMedia() {
-      mediaVaultStore.purgeAllMedia()
+      mediaVaultStore.purgeAllMedia("default")
     }
 
     @JavascriptInterface
-    fun getMediaStorageStats(): String = mediaVaultStore.getStorageStats().toString()
+    fun purgeProfileMedia(profileId: String?) {
+      mediaVaultStore.purgeAllMedia(profileId ?: "default")
+    }
+
+    @JavascriptInterface
+    fun getMediaStorageStats(): String = mediaVaultStore.getStorageStats("default").toString()
+
+    @JavascriptInterface
+    fun getMediaStorageStatsForProfile(profileId: String?): String =
+      mediaVaultStore.getStorageStats(profileId ?: "default").toString()
+
+    @JavascriptInterface
+    fun getDeviceFreeSpaceBytes(): Double = mediaVaultStore.getDeviceFreeSpaceBytes().toDouble()
+
+    @JavascriptInterface
+    fun previewEncryptedDocumentAsync(reqId: String, profileId: String?, mediaId: String, mimeType: String, pageIndex: Int) {
+      Thread {
+        var plain: ByteArray? = null
+        try {
+          plain = mediaVaultStore.decryptBytes(mediaId, profileId ?: "default")
+          val lowerMime = mimeType.lowercase()
+          val res = when {
+            lowerMime.contains("pdf") -> VaultDocumentHelper.renderPdfPagePreview(this@MainActivity, plain, pageIndex)
+            lowerMime.contains("wordprocessingml") || lowerMime.endsWith("docx") ->
+              VaultDocumentHelper.extractDocxTextPreview(plain)
+            lowerMime.startsWith("text/") -> VaultDocumentHelper.extractPlainTextPreview(plain)
+            lowerMime.startsWith("image/") -> JSONObject()
+              .put("ok", true)
+              .put("kind", "image")
+              .put("imageDataUrl", "data:$mimeType;base64," + Base64.encodeToString(plain, Base64.NO_WRAP))
+            else -> JSONObject().put("ok", false).put("error", "UNSUPPORTED_PREVIEW_TYPE")
+          }
+          dispatchJsCallback("__vaultDocPreviewCallback", reqId, res.optBoolean("ok", false), res.toString(), res.optString("error", ""))
+        } catch (t: Throwable) {
+          dispatchJsCallback("__vaultDocPreviewCallback", reqId, false, "", t.message ?: "DOC_PREVIEW_ERROR")
+        } finally {
+          plain?.fill(0)
+        }
+      }.start()
+    }
+
+    @JavascriptInterface
+    fun launchDocumentScanner(reqId: String, profileId: String?) {
+      runOnUiThread {
+        cancelPendingPickerRequests()
+        pendingScannerReqId = reqId
+        try {
+          val lang = getSharedPreferences("noir_vault_native_prefs", Context.MODE_PRIVATE).getString("app_lang", "en") ?: "en"
+          val intent = Intent(this@MainActivity, DocumentScannerActivity::class.java).apply {
+            putExtra(DocumentScannerActivity.EXTRA_PROFILE_ID, VaultSecurityBridge.sanitizeProfileId(profileId))
+            putExtra(DocumentScannerActivity.EXTRA_LANG, lang)
+          }
+          documentScannerLauncher.launch(intent)
+        } catch (t: Throwable) {
+          pendingScannerReqId = null
+          dispatchJsCallback("__vaultScannerCallback", reqId, false, "", t.message ?: "SCANNER_UNAVAILABLE")
+        }
+      }
+    }
 
     @JavascriptInterface
     fun getLegacyVaultEnvelope(): String? {
@@ -621,20 +795,52 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun enrollBiometric(reqId: String, rawKeyB64: String) {
-      securityBridge.enrollBiometric(rawKeyB64) { ok, payload, err ->
+      securityBridge.enrollBiometric("default", rawKeyB64) { ok, payload, err ->
+        dispatchJsCallback("__vaultBioCallback", reqId, ok, payload, err)
+      }
+    }
+
+    @JavascriptInterface
+    fun enrollBiometricForProfile(profileId: String?, reqId: String, rawKeyB64: String) {
+      securityBridge.enrollBiometric(profileId ?: "default", rawKeyB64) { ok, payload, err ->
         dispatchJsCallback("__vaultBioCallback", reqId, ok, payload, err)
       }
     }
 
     @JavascriptInterface
     fun authenticateBiometric(reqId: String, needKey: Boolean) {
-      securityBridge.authenticateBiometric(needKey, allowDeviceCred = true) { ok, payload, err ->
+      securityBridge.authenticateBiometric("default", needKey, allowDeviceCred = true) { ok, payload, err ->
         dispatchJsCallback("__vaultBioCallback", reqId, ok, payload, err)
       }
     }
 
     @JavascriptInterface
-    fun clearBiometric() = securityBridge.clearBiometric()
+    fun authenticateBiometricForProfile(profileId: String?, reqId: String, needKey: Boolean, reason: String?) {
+      securityBridge.authenticateBiometric(profileId ?: "default", needKey, allowDeviceCred = true, reasonOverride = reason) { ok, payload, err ->
+        dispatchJsCallback("__vaultBioCallback", reqId, ok, payload, err)
+      }
+    }
+
+    @JavascriptInterface
+    fun clearBiometric() = securityBridge.clearBiometric("default")
+
+    @JavascriptInterface
+    fun clearBiometricForProfile(profileId: String?) = securityBridge.clearBiometric(profileId ?: "default")
+
+    @JavascriptInterface
+    fun setScreenOffLockEnabled(enabled: Boolean) {
+      screenOffLockEnabled = enabled
+      getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE).edit()
+        .putBoolean(KEY_SCREEN_OFF_LOCK, enabled)
+        .apply()
+    }
+
+    @JavascriptInterface
+    fun notifyQuickLock() {
+      VaultAutofillStore.lockSession()
+      cleanupExportCache()
+      NoirWidgetProvider.setLockedState(this@MainActivity, true)
+    }
 
     @JavascriptInterface
     fun setScreenshotProtection(enabled: Boolean) = securityBridge.applyScreenshotProtection(enabled)
@@ -864,5 +1070,6 @@ class MainActivity : ComponentActivity() {
     private const val APP_ENTRY_URL = "https://$APP_HOST/index.html"
     private const val UI_PREFS_NAME = "noir_ui_native_prefs"
     private const val KEY_IS_LIGHT_THEME = "is_light_theme"
+    private const val KEY_SCREEN_OFF_LOCK = "screen_off_lock"
   }
 }

@@ -77,10 +77,15 @@ class VaultSecurityBridge(private val activity: Activity) {
   }
 
   fun enrollBiometric(rawKeyB64: String, onResult: (Boolean, String, String) -> Unit) {
+    enrollBiometric(DEFAULT_PROFILE_ID, rawKeyB64, onResult)
+  }
+
+  fun enrollBiometric(profileId: String, rawKeyB64: String, onResult: (Boolean, String, String) -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
       onResult(false, "", "BIOMETRIC_UNSUPPORTED")
       return
     }
+    val safeProfile = sanitizeProfileId(profileId)
     activity.runOnUiThread {
       val keyBytes = try {
         Base64.decode(rawKeyB64, Base64.DEFAULT)
@@ -89,7 +94,7 @@ class VaultSecurityBridge(private val activity: Activity) {
         return@runOnUiThread
       }
       try {
-        val secretKey = getOrCreateKeystoreSecretKey(recreate = true)
+        val secretKey = getOrCreateKeystoreSecretKey(safeProfile, recreate = true)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey)
 
@@ -117,8 +122,8 @@ class VaultSecurityBridge(private val activity: Activity) {
                 val sealed = authedCipher.doFinal(keyBytes)
                 val iv = authedCipher.iv
                 activity.getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE).edit()
-                  .putString(BIO_IV_KEY, Base64.encodeToString(iv, Base64.NO_WRAP))
-                  .putString(BIO_DATA_KEY, Base64.encodeToString(sealed, Base64.NO_WRAP))
+                  .putString(bioIvKeyFor(safeProfile), Base64.encodeToString(iv, Base64.NO_WRAP))
+                  .putString(bioDataKeyFor(safeProfile), Base64.encodeToString(sealed, Base64.NO_WRAP))
                   .apply()
                 onResult(true, "", "")
               } catch (_: Throwable) {
@@ -142,17 +147,38 @@ class VaultSecurityBridge(private val activity: Activity) {
   }
 
   fun authenticateBiometric(needKey: Boolean, allowDeviceCred: Boolean, onResult: (Boolean, String, String) -> Unit) {
+    authenticateBiometric(DEFAULT_PROFILE_ID, needKey, allowDeviceCred, null, onResult)
+  }
+
+  fun authenticateBiometric(
+    profileId: String,
+    needKey: Boolean,
+    allowDeviceCred: Boolean,
+    reasonOverride: String? = null,
+    onResult: (Boolean, String, String) -> Unit
+  ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
       onResult(false, "", "BIOMETRIC_UNSUPPORTED")
       return
     }
+    val safeProfile = sanitizeProfileId(profileId)
     activity.runOnUiThread {
       try {
         val prefs = activity.getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE)
-        val ivB64 = prefs.getString(BIO_IV_KEY, null)
-        val dataB64 = prefs.getString(BIO_DATA_KEY, null)
+        val ivB64 = prefs.getString(bioIvKeyFor(safeProfile), null)
+        val dataB64 = prefs.getString(bioDataKeyFor(safeProfile), null)
 
         val isBn = isBangla()
+        val subtitleText = if (!reasonOverride.isNullOrBlank()) {
+          reasonOverride.take(120)
+        } else {
+          when {
+            needKey && isBn -> "ফিঙ্গারপ্রিন্ট, ফেস বা ডিভাইস আনলক ব্যবহার করুন"
+            needKey -> "Fingerprint, Face, or Device Unlock"
+            isBn -> "সংবেদনশীল কার্যক্রম অনুমোদন করুন"
+            else -> "Authorize sensitive vault action"
+          }
+        }
         val builder = BiometricPrompt.Builder(activity)
           .setTitle(
             when {
@@ -162,14 +188,7 @@ class VaultSecurityBridge(private val activity: Activity) {
               else -> "Confirm Identity"
             }
           )
-          .setSubtitle(
-            when {
-              needKey && isBn -> "ফিঙ্গারপ্রিন্ট, ফেস বা ডিভাইস আনলক ব্যবহার করুন"
-              needKey -> "Fingerprint, Face, or Device Unlock"
-              isBn -> "সংবেদনশীল কার্যক্রম অনুমোদন করুন"
-              else -> "Authorize sensitive action"
-            }
-          )
+          .setSubtitle(subtitleText)
 
         if (allowDeviceCred && !needKey && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
           builder.setAllowedAuthenticators(
@@ -194,7 +213,7 @@ class VaultSecurityBridge(private val activity: Activity) {
             onResult(false, "", "BIOMETRIC_NOT_ENROLLED")
             return@runOnUiThread
           }
-          val secretKey = getOrCreateKeystoreSecretKey(recreate = false)
+          val secretKey = getOrCreateKeystoreSecretKey(safeProfile, recreate = false)
           val cipher = Cipher.getInstance("AES/GCM/NoPadding")
           cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP)))
 
@@ -242,12 +261,17 @@ class VaultSecurityBridge(private val activity: Activity) {
     }
   }
 
-  fun clearBiometric() {
+  fun clearBiometric(profileId: String = DEFAULT_PROFILE_ID) {
+    val safeProfile = sanitizeProfileId(profileId)
     try {
-      activity.getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+      activity.getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE).edit()
+        .remove(bioIvKeyFor(safeProfile))
+        .remove(bioDataKeyFor(safeProfile))
+        .apply()
       val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-      if (ks.containsAlias(BIO_KEY_ALIAS)) {
-        ks.deleteEntry(BIO_KEY_ALIAS)
+      val alias = bioAliasFor(safeProfile)
+      if (ks.containsAlias(alias)) {
+        ks.deleteEntry(alias)
       }
     } catch (_: Throwable) {
     }
@@ -302,18 +326,19 @@ class VaultSecurityBridge(private val activity: Activity) {
     }
   }
 
-  private fun getOrCreateKeystoreSecretKey(recreate: Boolean): SecretKey {
+  private fun getOrCreateKeystoreSecretKey(profileId: String, recreate: Boolean): SecretKey {
+    val alias = bioAliasFor(profileId)
     val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-    if (!recreate && ks.containsAlias(BIO_KEY_ALIAS)) {
-      val existing = ks.getKey(BIO_KEY_ALIAS, null) as? SecretKey
+    if (!recreate && ks.containsAlias(alias)) {
+      val existing = ks.getKey(alias, null) as? SecretKey
       if (existing != null) return existing
     }
-    if (ks.containsAlias(BIO_KEY_ALIAS)) {
-      ks.deleteEntry(BIO_KEY_ALIAS)
+    if (ks.containsAlias(alias)) {
+      ks.deleteEntry(alias)
     }
     val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
     val specBuilder = KeyGenParameterSpec.Builder(
-      BIO_KEY_ALIAS,
+      alias,
       KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
     )
       .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -333,6 +358,7 @@ class VaultSecurityBridge(private val activity: Activity) {
 
   companion object {
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    private const val DEFAULT_PROFILE_ID = "default"
     private const val BIO_KEY_ALIAS = "noir_vault_biometric_aes_key_v1"
     private const val BIO_PREFS = "noir_vault_bio_keystore"
     private const val BIO_IV_KEY = "bio_iv"
@@ -340,5 +366,26 @@ class VaultSecurityBridge(private val activity: Activity) {
     private const val NATIVE_PREFS = "noir_vault_native_prefs"
     private const val KEY_SCREENSHOT_PROTECTION = "screenshot_protection_on"
     private const val KEY_APP_LANG = "app_lang"
+
+    fun sanitizeProfileId(profileId: String?): String {
+      if (profileId.isNullOrBlank() || profileId == DEFAULT_PROFILE_ID) return DEFAULT_PROFILE_ID
+      val clean = profileId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(32)
+      return clean.ifBlank { DEFAULT_PROFILE_ID }
+    }
+
+    fun bioAliasFor(profileId: String?): String {
+      val safe = sanitizeProfileId(profileId)
+      return if (safe == DEFAULT_PROFILE_ID) BIO_KEY_ALIAS else "noir_vault_biometric_aes_key_$safe"
+    }
+
+    fun bioIvKeyFor(profileId: String?): String {
+      val safe = sanitizeProfileId(profileId)
+      return if (safe == DEFAULT_PROFILE_ID) BIO_IV_KEY else "bio_iv_$safe"
+    }
+
+    fun bioDataKeyFor(profileId: String?): String {
+      val safe = sanitizeProfileId(profileId)
+      return if (safe == DEFAULT_PROFILE_ID) BIO_DATA_KEY else "bio_ciphertext_$safe"
+    }
   }
 }

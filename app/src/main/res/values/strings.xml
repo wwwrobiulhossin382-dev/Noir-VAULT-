@@ -4,6 +4,8 @@
     <string name="widget_locked_badge">ENCRYPTED</string>
     <string name="widget_default_summary">Pin entries or unlock vault to sync favorite titles.</string>
     <string name="widget_tap_unlock">Tap to unlock vault &amp; view favorites</string>
+    <string name="widget_quick_lock">LOCK NOW</string>
+    <string name="widget_state_locked">LOCKED</string>
     <string name="autofill_service_label">NOIR VAULT Autofill</string>
     <string name="autofill_badge_noir">NOIR</string>
 </resources>

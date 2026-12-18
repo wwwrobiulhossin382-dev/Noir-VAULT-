@@ -45,12 +45,35 @@
         android:maxLines="3"
         android:ellipsize="end" />
 
-    <TextView
-        android:id="@+id/widget_action_hint"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="@string/widget_tap_unlock"
-        android:textColor="#FFA9BDB3"
-        android:textSize="11sp" />
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/widget_action_hint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/widget_tap_unlock"
+            android:textColor="#FFA9BDB3"
+            android:textSize="11sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <Button
+            android:id="@+id/widget_quick_lock_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minWidth="82dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:text="@string/widget_quick_lock"
+            android:textColor="#FF03110C"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:backgroundTint="#FFE3BA58" />
+    </LinearLayout>
 </LinearLayout>
