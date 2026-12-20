@@ -14,7 +14,8 @@
         android:id="@+id/autofill_icon"
         android:layout_width="24dp"
         android:layout_height="24dp"
-        android:src="@drawable/ic_noir_autofill_badge"
+        android:scaleType="centerCrop"
+        android:src="@drawable/noir_vault_logo"
         android:contentDescription="@string/autofill_service_label" />
 
     <LinearLayout

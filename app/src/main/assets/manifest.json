@@ -12,9 +12,9 @@
   "categories": ["security", "utilities"],
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2305160e'/%3E%3Cstop offset='100%25' stop-color='%230b2d21'/%3E%3C/linearGradient%3E%3ClinearGradient id='glass' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.24'/%3E%3Cstop offset='50%25' stop-color='%2310b981' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23d4af37' stop-opacity='0.22'/%3E%3C/linearGradient%3E%3ClinearGradient id='gold' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f7e7a1'/%3E%3Cstop offset='50%25' stop-color='%23d4af37'/%3E%3Cstop offset='100%25' stop-color='%239b781e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url(%23bg)'/%3E%3Cpolygon points='176,88 336,88 424,176 424,336 336,424 176,424 88,336 88,176' fill='url(%23glass)' stroke='url(%23gold)' stroke-width='14' stroke-linejoin='round'/%3E%3Cpolygon points='194,120 318,120 392,194 392,318 318,392 194,392 120,318 120,194' fill='none' stroke='%236ee7b7' stroke-width='5' opacity='0.55'/%3E%3Ccircle cx='256' cy='256' r='92' fill='%2305160e' fill-opacity='0.78' stroke='%23a7f3d0' stroke-width='10'/%3E%3Cpath d='M256 202a28 28 0 1 1-24 42l-12 66h72l-12-66a28 28 0 0 1-24-42z' fill='url(%23gold)'/%3E%3C/svg%3E",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "./assets/aistudio/1797777740326_02305739.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]

@@ -11,7 +11,8 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './sw.js'
+  './sw.js',
+  './assets/aistudio/1797777740326_02305739.jpg'
 ];
 
 self.addEventListener('install', function (event) {

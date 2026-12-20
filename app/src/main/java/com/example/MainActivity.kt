@@ -520,6 +520,7 @@ class MainActivity : ComponentActivity() {
       "", "/", "/index.html" -> "index.html"
       "/sw.js" -> "sw.js"
       "/manifest.json" -> "manifest.json"
+      "/assets/aistudio/1797777740326_02305739.jpg" -> "assets/aistudio/1797777740326_02305739.jpg"
       else -> return WebResourceResponse(
         "text/plain",
         "utf-8",
@@ -533,12 +534,14 @@ class MainActivity : ComponentActivity() {
       "index.html" -> "text/html"
       "sw.js" -> "application/javascript"
       "manifest.json" -> "application/manifest+json"
+      "assets/aistudio/1797777740326_02305739.jpg" -> "image/jpeg"
       else -> "application/octet-stream"
     }
+    val encoding = if (mimeType.startsWith("image/")) null else "utf-8"
     return try {
       WebResourceResponse(
         mimeType,
-        "utf-8",
+        encoding,
         200,
         "OK",
         mapOf("Cache-Control" to "no-cache", "X-Content-Type-Options" to "nosniff"),

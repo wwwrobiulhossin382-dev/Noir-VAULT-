@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/noir_vault_glass_icon_1797192691420"
+        android:width="108dp"
+        android:height="108dp"
+        android:drawable="@drawable/noir_vault_coloros_adaptive"
         android:gravity="center" />
 </layer-list>
